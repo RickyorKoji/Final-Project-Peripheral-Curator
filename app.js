@@ -624,6 +624,16 @@
   ['width', 'depth', 'budget', 'pcpaid'].forEach((id) => {
     $('#' + id).addEventListener('blur', () => { touched.add(id); schedule(); });
   });
+  $('#start-over').addEventListener('click', () => {
+    form.reset();
+    $('#obst-list').innerHTML = '';
+    $('#obst-add').disabled = false;
+    touched.clear();
+    selectedDesk = null;
+    fillPcOptions(); syncMonitorSelects(); syncFatigue(); syncPaid();
+    update();
+    window.scrollTo({ top: $('#planner').offsetTop - 8, behavior: 'auto' });
+  });
   $('#obst-add').addEventListener('click', () => {
     const row = addObstacle('door');
     touched.add('obst');
@@ -710,8 +720,12 @@
   if (/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(accent)) {            // brand color from the embedding site
     const st = document.documentElement.style;
     st.setProperty('--brand', '#' + accent);
-    st.setProperty('--brand-ink', 'color-mix(in srgb, #' + accent + ' 78%, #000)');
-    st.setProperty('--brand-soft', 'color-mix(in srgb, #' + accent + ' 12%, #fff)');
+    // Plain RGB maths (works everywhere): a darker ink and a very light tint of the accent.
+    const full = accent.length === 3 ? accent.replace(/./g, (c) => c + c) : accent;
+    const rgb = [0, 2, 4].map((i) => parseInt(full.substr(i, 2), 16));
+    const mix = (to, t) => '#' + rgb.map((v) => Math.round(v + (to - v) * t).toString(16).padStart(2, '0')).join('');
+    st.setProperty('--brand-ink', mix(0, 0.22));
+    st.setProperty('--brand-soft', mix(255, 0.88));
   }
   if (document.documentElement.classList.contains('embed') && window.parent !== window && 'ResizeObserver' in window) {
     let lastH = 0;
