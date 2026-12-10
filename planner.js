@@ -1,0 +1,472 @@
+/*
+ * Layout + fit engine. No DOM here: give it a config, get back a plan.
+ *
+ * Coordinates are inches in "space" coordinates: x runs left to right, y runs
+ * from the back wall (y = 0) toward the front of the room. The desk always sits
+ * against the back wall.
+ */
+(function (root) {
+  'use strict';
+
+  const CAT = root.DESK_CATALOG;
+  const get = CAT.byId;
+
+  /* Rules of thumb, in inches. These are planning heuristics, not standards. */
+  const K = {
+    EDGE: 2,            // comfy margin at each end of the desktop
+    BACK: 1,            // gap between the back edge of the desk and gear
+    GAP: 2,             // gap between neighbouring items on the desk
+    MON_GAP: 1,         // gap between neighbouring monitors
+    ROW_GAP: 1.5,       // gap between the monitor row and keyboard row
+    FRONT_MAX: 3,       // keyboard sits this far from the front edge when room allows
+    FRONT_COMFY: 2.5,   // spare depth needed for wrists / palm room
+    MAT_OVERLAP: 3,     // a desk mat can slide under the monitor feet by this much
+    KB_PAD_GAP: 3,      // between keyboard and a small mouse pad
+    MOUSE_GAP: 2.5,     // between keyboard and mouse on a desk mat
+    UNDER_MARGIN: 1,    // gap between under-desk gear and the desk legs
+    KNEE_MIN: 24,       // open knee room needed if gear goes under the desk
+    SIDE_GAP: 1,        // gap between the desk and floor gear beside it
+    CHAIR_MIN: 30,      // minimum room behind the desk to pull a chair out
+    CHAIR_GOOD: 36,     // comfortable room behind the desk
+    CHAIR_OUT: 12,      // how far the chair is drawn from the desk edge
+    ARM_DEPTH: 3,       // desk depth a monitor arm uses (clamp + panel)
+  };
+
+  /* ---------- tiny helpers ---------- */
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const num = (v) => { const r = r1(v); return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+  const inch = (v) => num(v) + '″';
+  const money = (v) => '$' + Math.round(v).toLocaleString('en-US');
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+  const count = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
+  const lcFirst = (s) => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+  const ucFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const list = (arr) => arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1];
+
+  function normalize(raw) {
+    raw = raw || {};
+    const c = Object.assign({
+      width: 84, depth: 72, standing: false, drawers: true,
+      monitors: ['mon-27', 'mon-27'], tower: 'floor', keyboard: 'kb-tkl', pad: 'pad-mat',
+      budget: null, speakers: 'none',
+    }, raw);
+    c.extras = Object.assign(
+      { chair: true, arms: false, lamp: false, headphones: false, cabletray: false, fatigue: false },
+      raw.extras
+    );
+    if (!c.standing) c.extras.fatigue = false;       // anti-fatigue mats are for standing desks
+    return c;
+  }
+
+  const desksFor = (cfg) => CAT.items
+    .filter((i) => i.type === 'desk' && !!i.standing === !!cfg.standing)
+    .sort((a, b) => a.w * a.d - b.w * b.d);
+
+  /* ================================================================
+   * Build and judge the layout for ONE candidate desk.
+   * ================================================================ */
+  function buildPlan(desk, cfg) {
+    const W = cfg.width, D = cfg.depth, DW = desk.w, DD = desk.d;
+    const checks = [];
+    const add = (id, status, title, detail, short) =>
+      checks.push({ id, status, title, detail, short: short || 0 });
+    const layers = { clear: [], mat: [], floor: [], desk: [], under: [], top: [], chair: [] };
+    const mk = (layer, t, x, y, w, h, extra) => {
+      const s = Object.assign({ t, x, y, w, h }, extra);
+      layers[layer].push(s);
+      return s;
+    };
+
+    /* ---- 1. Floor gear (tower on the floor, drawers): under the desk, or beside it ---- */
+    const tower = get['pc-tower'], ped = get.pedestal;
+    const floorGear = [];
+    if (cfg.tower === 'floor') floorGear.push({ key: 'tower', item: tower });
+    if (cfg.drawers) floorGear.push({ key: 'drawers', item: ped });
+
+    const under = [], beside = [];
+    let underW = 0;
+    floorGear.forEach((f) => {
+      const knee = DW - (underW + f.item.w) - 2 * K.UNDER_MARGIN;
+      if (knee >= K.KNEE_MIN && f.item.d <= DD - K.UNDER_MARGIN) { under.push(f); underW += f.item.w; }
+      else beside.push(f);
+    });
+    const kneeRoom = under.length ? DW - underW - 2 * K.UNDER_MARGIN : DW;
+    const sideL = beside.find((f) => f.key === 'drawers');   // drawers go to the left
+    const sideR = beside.find((f) => f.key === 'tower');     // tower goes to the right
+    const leftW = sideL ? sideL.item.w + K.SIDE_GAP : 0;
+    const rightW = sideR ? sideR.item.w + K.SIDE_GAP : 0;
+    const asmW = leftW + DW + rightW;                          // everything along the back wall
+    const x0 = asmW <= W ? (W - asmW) / 2 : 0;
+    const deskX = x0 + leftW;
+    const mkd = (layer, t, x, y, w, h, extra) => mk(layer, t, deskX + x, y, w, h, extra);
+
+    const deskShape = mk('desk', 'desk', deskX, 0, DW, DD, { standing: !!desk.standing });
+    const besideShapes = [];
+    if (sideL) besideShapes.push(mk('floor', 'drawers', deskX - K.SIDE_GAP - ped.w, 0, ped.w, ped.d, { label: 'Drawers' }));
+    if (sideR) besideShapes.push(mk('floor', 'tower', deskX + DW + K.SIDE_GAP, 0, tower.w, tower.d, { label: 'PC' }));
+    const underDrawers = under.find((f) => f.key === 'drawers');
+    const underTower = under.find((f) => f.key === 'tower');
+    if (underDrawers) mkd('under', 'drawers', K.UNDER_MARGIN, K.BACK, ped.w, ped.d, { under: true, label: 'Drawers' });
+    if (underTower) mkd('under', 'tower', DW - K.UNDER_MARGIN - tower.w, K.BACK, tower.w, tower.d, { under: true, label: 'PC' });
+
+    /* ---- 2. Back row on the desk: [left items] [speaker, monitors, speaker] [right items] ---- */
+    const arms = !!cfg.extras.arms;
+    const monitors = cfg.monitors.map((id) => {
+      const m = get[id];
+      return { kind: 'monitor', item: m, w: m.w, d: arms ? K.ARM_DEPTH : m.d, arm: arms, label: m.size };
+    });
+    const spk = cfg.speakers === 'studio' ? get.studio : cfg.speakers === 'speakers' ? get.speakers : null;
+    const group = [];
+    if (spk) group.push({ kind: 'speaker', item: spk, w: spk.w, d: spk.d });
+    monitors.forEach((m) => group.push(m));
+    if (spk) group.push({ kind: 'speaker', item: spk, w: spk.w, d: spk.d });
+
+    const left = [], right = [];
+    if (cfg.extras.lamp) { const i = get.lamp; left.push({ kind: 'lamp', item: i, w: i.w, d: i.d }); }
+    if (cfg.extras.headphones) { const i = get.headphones; right.push({ kind: 'headphones', item: i, w: i.w, d: i.d }); }
+    if (cfg.tower === 'desk') right.push({ kind: 'tower', item: tower, w: tower.w, d: tower.d, label: 'PC' });
+
+    const gapBetween = (a, b) => (a.kind === 'monitor' && b.kind === 'monitor') ? K.MON_GAP : K.GAP;
+    const seqW = (arr) => arr.reduce((s, g, i) => s + g.w + (i ? gapBetween(arr[i - 1], g) : 0), 0);
+    const place = (arr, startX) => {
+      let x = startX;
+      arr.forEach((g, i) => { if (i) x += gapBetween(arr[i - 1], g); g.x = x; x += g.w; });
+    };
+    const lW = seqW(left), gW = seqW(group), rW = seqW(right);
+    const lGap = left.length ? K.GAP : 0, rGap = right.length ? K.GAP : 0;
+    const contentW = lW + lGap + gW + rGap + rW;
+
+    let gx;     // x where the monitor group starts (relative to the desk's left edge)
+    if (contentW <= DW - 2 * K.EDGE) {
+      // Comfortable: side items hug the ends, monitors centred as far as the side items allow.
+      place(left, K.EDGE);
+      place(right, DW - K.EDGE - rW);
+      const lo = K.EDGE + lW + lGap;
+      const hi = DW - K.EDGE - rW - rGap - gW;
+      gx = clamp(DW / 2 - gW / 2, lo, hi);
+    } else {
+      // Tight (or overflowing): pack everything side by side.
+      const start = contentW <= DW - 1 ? (DW - contentW) / 2 : 0.5;
+      place(left, start);
+      gx = start + lW + lGap;
+      place(right, gx + gW + rGap);
+    }
+    place(group, gx);
+    const gc = gx + gW / 2;     // centre of the monitor group
+    const backD = group.reduce((m, g) => Math.max(m, g.d), 0);
+
+    /* ---- 3. Front row: keyboard + mouse pad ---- */
+    const kb = get[cfg.keyboard], pad = get[cfg.pad], mouse = get.mouse;
+    const isMat = !!pad.mat;
+    const frontW = isMat ? pad.w : kb.w + K.KB_PAD_GAP + pad.w;
+    const frontD = isMat ? pad.d : Math.max(kb.d, pad.d);
+    const frontNeed = isMat ? Math.max(kb.d + 2, pad.d - K.MAT_OVERLAP) : frontD;
+    const needDepth = K.BACK + backD + K.ROW_GAP + frontNeed;
+    const slack = DD - needDepth;
+    const fm = slack >= 0 ? Math.min(K.FRONT_MAX, slack) : 0.5;    // margin to the desk's front edge
+    const yFront = DD - fm - frontD;
+
+    // Tall side items (e.g. a PC tower on the desk) can block the front row sideways.
+    let loX = 0.5, hiX = DW - 0.5;
+    const blockers = [];
+    left.concat(right).forEach((g) => {
+      if (K.BACK + g.d <= yFront + 1e-6) return;
+      blockers.push(g);
+      if (left.indexOf(g) >= 0) loX = Math.max(loX, g.x + g.w + 1);
+      else hiX = Math.min(hiX, g.x - 1);
+    });
+    const span = hiX - loX;
+    const frontBlocked = frontW > span + 1e-9;
+    const want = isMat ? gc - frontW / 2 : gc - kb.w / 2;
+    const fx = frontBlocked ? loX + (span - frontW) / 2 : clamp(want, loX, hiX - frontW);
+
+    const frontShapes = [];
+    let kbX, kbY;
+    if (isMat) {
+      frontShapes.push(mkd('top', 'pad', fx, yFront, pad.w, pad.d, { mat: true, label: pad.short }));
+      kbX = fx + (pad.w - kb.w) / 2;
+      kbY = yFront + (pad.d - kb.d) * 0.4;
+      frontShapes.push(mkd('top', 'keyboard', kbX, kbY, kb.w, kb.d, { label: kb.short }));
+      frontShapes.push(mkd('top', 'mouse', kbX + kb.w + K.MOUSE_GAP, yFront + (pad.d - mouse.d) * 0.4, mouse.w, mouse.d));
+    } else {
+      kbX = fx;
+      kbY = yFront + (frontD - kb.d) / 2;
+      frontShapes.push(mkd('top', 'keyboard', kbX, kbY, kb.w, kb.d, { label: kb.short }));
+      const padX = fx + kb.w + K.KB_PAD_GAP;
+      const padY = yFront + (frontD - pad.d) / 2;
+      frontShapes.push(mkd('top', 'pad', padX, padY, pad.w, pad.d, { mat: false, label: pad.short }));
+      frontShapes.push(mkd('top', 'mouse', padX + (pad.w - mouse.w) / 2, padY + (pad.d - mouse.d) / 2, mouse.w, mouse.d));
+    }
+
+    /* ---- 4. Back-row shapes ---- */
+    const backShapes = [];
+    const push = (g, extra) => {
+      const s = mkd('top', g.kind, g.x, K.BACK, g.w, g.d, Object.assign({ label: g.label, arm: g.arm }, extra));
+      backShapes.push({ s, g });
+      return s;
+    };
+    left.forEach((g) => push(g));
+    group.forEach((g) => push(g));
+    right.forEach((g) => push(g));
+
+    /* ---- 5. Chair, anti-fatigue mat, clearance zone ---- */
+    const kbCx = deskX + kbX + kb.w / 2;
+    const avail = D - DD;                                  // free depth in front of the desk
+    const clearStatus = avail >= K.CHAIR_GOOD ? 'ok' : avail >= K.CHAIR_MIN ? 'warn' : 'fail';
+    mk('clear', 'clearance', deskX, DD, DW, K.CHAIR_GOOD, { status: clearStatus, avail });
+    if (cfg.extras.fatigue) {
+      const m = get.fatigue;
+      mk('mat', 'fatigue', kbCx - m.w / 2, DD + 1, m.w, m.d, { label: 'Mat' });
+    }
+    const chair = get.chair;
+    let chairShape = null;
+    if (cfg.extras.chair) {
+      chairShape = mk('chair', 'chair', kbCx - chair.w / 2, DD + K.CHAIR_OUT - chair.d / 2, chair.w, chair.d, { label: 'Chair' });
+    }
+
+    /* ---- 6. Judge it ---- */
+    const beNames = [sideL && 'drawers', sideR && 'PC tower'].filter(Boolean);
+    const beWidths = [sideL && inch(ped.w), sideR && inch(tower.w)].filter(Boolean);
+
+    // A. Along the wall
+    if (asmW <= W + 1e-9) {
+      add('space', 'ok', 'Fits your space',
+        beside.length
+          ? `The ${inch(DW)} desk plus ${list(beNames)} beside it takes ${inch(asmW)} of your ${inch(W)} width (${inch(W - asmW)} spare).`
+          : `The ${inch(DW)}-wide desk fits your ${inch(W)} width (${inch(W - DW)} spare).`);
+    } else {
+      add('space', 'fail', 'Too wide for your space',
+        beside.length
+          ? `The ${inch(DW)} desk plus ${list(beNames)} (${list(beWidths)}) beside it needs ${inch(asmW)} along the wall, but your space is ${inch(W)} wide: ${inch(asmW - W)} short.`
+          : `The ${inch(DW)}-wide desk is wider than your ${inch(W)} space: ${inch(DW - W)} short.`,
+        asmW - W);
+    }
+
+    // B. In front of the desk
+    if (avail >= K.CHAIR_GOOD) {
+      add('clearance', 'ok', 'Room for your chair',
+        `${inch(avail)} between the desk and the front of your space (${inch(K.CHAIR_GOOD)} is comfortable).`);
+    } else if (avail >= K.CHAIR_MIN) {
+      add('clearance', 'warn', 'Chair room is snug',
+        `${inch(avail)} in front of the desk. You can pull a chair out, but ${inch(K.CHAIR_GOOD)} is more comfortable.`);
+    } else if (avail < 0) {
+      add('clearance', 'fail', 'Desk is deeper than your space',
+        `The ${inch(DD)}-deep desk is deeper than your ${inch(D)} space, and you need at least ${inch(K.CHAIR_MIN)} in front of it for a chair.`,
+        K.CHAIR_MIN - avail);
+    } else {
+      add('clearance', 'fail', 'No room for your chair',
+        `Only ${inch(avail)} in front of the ${inch(DD)}-deep desk. You need at least ${inch(K.CHAIR_MIN)} to pull a chair out: ${inch(K.CHAIR_MIN - avail)} short.`,
+        K.CHAIR_MIN - avail);
+    }
+
+    // C. Across the desktop
+    const bits = [];
+    if (monitors.length) bits.push(count(monitors.length, 'monitor'));
+    if (spk) bits.push(cfg.speakers === 'studio' ? 'studio monitors' : 'speakers');
+    if (cfg.extras.lamp) bits.push('lamp');
+    if (cfg.extras.headphones) bits.push('headphone stand');
+    if (cfg.tower === 'desk') bits.push('PC tower');
+    const rowText = `The desktop items (${bits.length ? list(bits) : 'none'})`;
+    const spareW = DW - contentW;
+    if (contentW > DW - 1) {
+      add('row', 'fail', 'Desktop is too narrow',
+        `${rowText} need about ${inch(contentW + 1)} of width, but this desk is ${inch(DW)}: ${inch(contentW + 1 - DW)} short.`,
+        contentW + 1 - DW);
+    } else if (spareW < 2 * K.EDGE) {
+      add('row', 'warn', 'Desktop is tight',
+        `${rowText} take ${inch(contentW)} of the ${inch(DW)} desktop, leaving only ${inch(spareW)} spare.`);
+    } else {
+      add('row', 'ok', 'Gear fits across the desktop',
+        `${rowText} take ${inch(contentW)} of the ${inch(DW)} desktop (${inch(spareW)} spare).`);
+    }
+
+    // D. Front to back
+    const widestView = monitors.reduce((m, g) => (g.item.view > (m ? m.item.view : 0) ? g : m), null);
+    const padName = lcFirst(pad.name);
+    if (slack < 0) {
+      add('depth', 'fail', 'Desktop is too shallow',
+        `Monitors (${inch(backD)} deep) plus the keyboard and ${padName} area (${inch(frontNeed)}) need about ${inch(needDepth)} of desk depth, but this desk is ${inch(DD)}: ${inch(-slack)} short.`,
+        -slack);
+    } else if (slack < K.FRONT_COMFY) {
+      add('depth', 'warn', 'Keyboard area is cramped',
+        `Only ${inch(slack)} of spare depth, so there's little room for your wrists in front of the keyboard.`);
+    } else if (widestView && DD < widestView.item.view) {
+      add('depth', 'warn', 'Close to your monitor',
+        `A ${widestView.item.size} monitor sits most comfortably on a desk at least ${inch(widestView.item.view)} deep. This one is ${inch(DD)}, so you'll sit closer to the screen.`);
+    } else {
+      add('depth', 'ok', 'Desk is deep enough',
+        `${inch(slack)} of spare depth after the monitors and keyboard area.`);
+    }
+
+    // E. Keyboard + mouse pad width
+    const blockName = blockers.length ? list(Array.from(new Set(blockers.map((g) => g.kind === 'tower' ? 'PC tower' : g.kind === 'lamp' ? 'lamp' : 'headphone stand')))) : '';
+    if (frontBlocked) {
+      add('front', 'fail', 'Keyboard area is too wide',
+        blockers.length
+          ? `The keyboard and ${padName} need ${inch(frontW)} of width, but only ${inch(Math.max(0, span))} of desktop is open next to the ${blockName}: ${inch(frontW - span)} short.`
+          : `The keyboard and ${padName} need ${inch(frontW)} of width, but this desk is ${inch(DW)}.`,
+        frontW - span);
+    } else {
+      add('front', 'ok', 'Keyboard and mouse fit',
+        `${kb.name} and ${padName} take ${inch(frontW)} across the front of the desk.`);
+    }
+
+    // F. Floor gear
+    if (floorGear.length) {
+      const nm = (f) => (f.key === 'tower' ? 'PC tower' : 'drawers');
+      const verb = (arr) => (arr.length === 1 && arr[0].key === 'tower' ? 'goes' : 'go');
+      const parts = [];
+      if (under.length) parts.push(`${ucFirst(list(under.map(nm)))} ${verb(under)} under the desk, leaving ${inch(kneeRoom)} of open knee room.`);
+      if (beside.length) parts.push(`${ucFirst(list(beside.map(nm)))} ${verb(beside)} beside the desk because the ${inch(DW)} desk is too narrow to hold ${beside.length > 1 ? 'them' : 'it'} underneath and still keep ${inch(K.KNEE_MIN)} of knee room.`);
+      add('floor', 'info', beside.length ? 'Some gear moved beside the desk' : 'Floor gear tucks under the desk', parts.join(' '));
+    }
+
+    /* ---- 7. Flag the things that are in the wrong place ---- */
+    const outside = (s) => s.x < -0.01 || s.x + s.w > W + 0.01 || s.y + s.h > D + 0.01;
+    [deskShape].concat(besideShapes).forEach((s) => { if (outside(s)) s.bad = true; });
+    backShapes.forEach(({ s }) => { if (s.x < deskX - 0.01 || s.x + s.w > deskX + DW + 0.01) s.bad = true; });
+    if (slack < 0 || frontBlocked) frontShapes.forEach((s) => { s.bad = true; });
+    if (frontBlocked) backShapes.forEach(({ s, g }) => { if (blockers.indexOf(g) >= 0) s.bad = true; });
+    if (chairShape && clearStatus === 'fail') chairShape.bad = true;
+
+    const shapes = [].concat(layers.clear, layers.mat, layers.floor, layers.desk, layers.top, layers.under, layers.chair);
+    const fails = checks.filter((c) => c.status === 'fail').length;
+    const warns = checks.filter((c) => c.status === 'warn').length;
+    const short = checks.reduce((s, c) => s + c.short, 0);
+
+    /* ---- 8. Legend (what each drawn thing is, with its size) ---- */
+    const where = (key) => key === 'tower'
+      ? (cfg.tower === 'desk' ? 'on the desk' : underTower ? 'under the desk' : 'beside the desk')
+      : (underDrawers ? 'under the desk' : 'beside the desk');
+    const size = (i) => `${inch(i.w)} × ${inch(i.d)}`;
+    const legend = [{ t: 'desk', name: desk.name, dim: size(desk) }];
+    const monCounts = {};
+    monitors.forEach((m) => { monCounts[m.item.id] = (monCounts[m.item.id] || 0) + 1; });
+    Object.keys(monCounts).forEach((id) => {
+      const m = get[id];
+      legend.push({ t: 'monitor', name: `${monCounts[id]} × ${m.name}${arms ? ' on arm' + (monCounts[id] > 1 ? 's' : '') : ''}`, dim: `${inch(m.w)} wide` });
+    });
+    if (spk) legend.push({ t: 'speaker', name: spk.name, dim: spk.spec.replace(/^pair, /, '') });
+    legend.push({ t: 'keyboard', name: kb.name, dim: size(kb) });
+    legend.push({ t: 'pad', name: pad.name, dim: size(pad) });
+    legend.push({ t: 'mouse', name: mouse.name, dim: size(mouse) });
+    if (cfg.extras.lamp) legend.push({ t: 'lamp', name: get.lamp.name, dim: size(get.lamp) });
+    if (cfg.extras.headphones) legend.push({ t: 'headphones', name: get.headphones.name, dim: size(get.headphones) });
+    legend.push({ t: 'tower', name: 'PC tower', dim: `${size(tower)}, ${where('tower')}`, under: !!underTower });
+    if (cfg.drawers) legend.push({ t: 'drawers', name: ped.name, dim: `${size(ped)}, ${where('drawers')}`, under: !!underDrawers });
+    if (cfg.extras.chair) legend.push({ t: 'chair', name: chair.name, dim: `~${inch(chair.w)} base` });
+    if (cfg.extras.fatigue) legend.push({ t: 'fatigue', name: get.fatigue.name, dim: size(get.fatigue) });
+    legend.push({ t: 'clearance', name: 'Chair & walking room', dim: `${inch(K.CHAIR_GOOD)} target` });
+
+    return {
+      desk, W, D, deskX, asmW, contentW, kneeRoom,
+      shapes, checks, fails, warns, short, legend,
+      hasUnder: under.length > 0,
+    };
+  }
+
+  /* ================================================================
+   * Shopping list
+   * ================================================================ */
+  function specOf(i) {
+    if (i.spec) return i.spec;
+    if (i.type === 'monitor') return `${inch(i.w)} wide`;
+    return `${inch(i.w)} × ${inch(i.d)}`;
+  }
+
+  function shopping(cfg, desk) {
+    const lines = [];
+    const push = (group, item, qty, extra) => lines.push(Object.assign({
+      group, id: item.id, name: item.name, spec: specOf(item), qty,
+      unit: item.price, total: item.price == null ? 0 : item.price * qty,
+    }, extra));
+
+    push('Desk & storage', desk, 1, { spec: `${inch(desk.w)} × ${inch(desk.d)}` });
+    if (cfg.drawers) push('Desk & storage', get.pedestal, 1);
+
+    const counts = {};
+    cfg.monitors.forEach((id) => { counts[id] = (counts[id] || 0) + 1; });
+    Object.keys(counts).forEach((id) => push('Screens', get[id], counts[id]));
+    if (cfg.extras.arms) push('Screens', get.arm, cfg.monitors.length);
+
+    push('Keyboard & mouse', get[cfg.keyboard], 1);
+    push('Keyboard & mouse', get[cfg.pad], 1);
+    push('Keyboard & mouse', get.mouse, 1);
+
+    if (cfg.extras.chair) push('Comfort & extras', get.chair, 1);
+    if (cfg.extras.fatigue) push('Comfort & extras', get.fatigue, 1);
+    if (cfg.extras.lamp) push('Comfort & extras', get.lamp, 1);
+    if (cfg.speakers === 'speakers') push('Comfort & extras', get.speakers, 1);
+    if (cfg.speakers === 'studio') push('Comfort & extras', get.studio, 1);
+    if (cfg.extras.headphones) push('Comfort & extras', get.headphones, 1);
+    if (cfg.extras.cabletray) push('Comfort & extras', get.cabletray, 1);
+
+    push('Your PC', get['pc-tower'], 1, { unpriced: true, note: 'Not priced' });
+
+    const total = lines.reduce((s, l) => s + l.total, 0);
+    const budget = cfg.budget == null ? null : cfg.budget;
+    return { lines, total, budget, diff: budget == null ? null : budget - total };
+  }
+
+  /* ================================================================
+   * Pick the desk
+   * ================================================================ */
+  function minimumSpace(cfg) {
+    const huge = Object.assign({}, cfg, { width: 10000, depth: 10000 });
+    const desks = desksFor(cfg);
+    for (let i = 0; i < desks.length; i++) {
+      const p = buildPlan(desks[i], huge);
+      if (p.fails === 0) {
+        return { desk: desks[i], width: p.asmW, depthMin: desks[i].d + K.CHAIR_MIN, depthGood: desks[i].d + K.CHAIR_GOOD };
+      }
+    }
+    return null;
+  }
+
+  function recommend(raw) {
+    const cfg = normalize(raw);
+    const plans = desksFor(cfg).map((d) => buildPlan(d, cfg));
+    const area = (p) => p.desk.w * p.desk.d;
+
+    const fitting = plans.filter((p) => p.fails === 0).sort((a, b) => a.warns - b.warns || area(a) - area(b));
+    let plan, level;
+    if (fitting.length) {
+      plan = fitting[0];
+      level = plan.warns ? 'warn' : 'ok';
+    } else {
+      plan = plans.slice().sort((a, b) => a.short - b.short || area(a) - area(b))[0];
+      level = 'fail';
+    }
+
+    const shop = shopping(cfg, plan.desk);
+    if (shop.budget == null) {
+      plan.checks.push({ id: 'budget', status: 'info', title: 'No budget set',
+        detail: `Estimated total is ${money(shop.total)}. Add a budget to see how this compares.`, short: 0 });
+    } else if (shop.diff >= 0) {
+      plan.checks.push({ id: 'budget', status: 'ok', title: 'Within budget',
+        detail: `Estimated total ${money(shop.total)} is ${money(shop.diff)} under your ${money(shop.budget)} budget.`, short: 0 });
+    } else {
+      plan.checks.push({ id: 'budget', status: 'fail', title: 'Over budget',
+        detail: `Estimated total ${money(shop.total)} is ${money(-shop.diff)} over your ${money(shop.budget)} budget.`, short: 0 });
+    }
+
+    const firstFail = plan.checks.find((c) => c.status === 'fail' && c.id !== 'budget');
+    const reason = level === 'ok'
+      ? `The smallest ${cfg.standing ? 'standing ' : ''}desk in the catalog that fits your gear and your space comfortably.`
+      : level === 'warn'
+        ? 'The best option in the catalog. It fits, but a few spots are tight.'
+        : 'The closest match in the catalog, but it doesn\'t fit. See why below.';
+
+    plan.summary = `Top-down plan to scale: a ${inch(plan.desk.w)} by ${inch(plan.desk.d)} desk against the back wall of a ${inch(cfg.width)} by ${inch(cfg.depth)} space. ` +
+      (level === 'fail' ? 'It does not fit.' : level === 'warn' ? 'It fits, with some tight spots.' : 'Everything fits.');
+
+    return {
+      cfg, desk: plan.desk, plan, level, reason, shop,
+      problem: firstFail || null,
+      minSpace: level === 'fail' ? minimumSpace(cfg) : null,
+    };
+  }
+
+  root.DeskPlanner = { K, recommend, buildPlan, normalize, shopping, inch, num, money };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.DeskPlanner;
+})(typeof window !== 'undefined' ? window : globalThis);

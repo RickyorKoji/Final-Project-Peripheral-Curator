@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Desk Setup Fit Planner</title>
+  <meta name="description" content="Will your desk setup fit? Enter your space and gear to get a to-scale top-down plan, plain-English fit checks and a shopping list against your budget.">
+  <meta name="theme-color" content="#f4f1ea">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f4fd8'/%3E%3Crect x='6' y='8' width='20' height='12' rx='2.5' fill='%23fff'/%3E%3Crect x='9' y='11' width='6' height='3' rx='1' fill='%231f4fd8'/%3E%3Crect x='17' y='11' width='6' height='3' rx='1' fill='%231f4fd8'/%3E%3Ccircle cx='16' cy='25' r='3' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Desk Setup Fit Planner, top of page">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9" fill="currentColor"/>
+          <rect x="6" y="8" width="20" height="12" rx="2.5" fill="#fff"/>
+          <rect x="9" y="11" width="6" height="3" rx="1" fill="currentColor"/>
+          <rect x="17" y="11" width="6" height="3" rx="1" fill="currentColor"/>
+          <circle cx="16" cy="25" r="3" fill="#fff"/>
+        </svg>
+        <span>Desk Fit Planner</span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#planner">Planner</a>
+        <a href="#brands">For desk brands</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <p class="eyebrow">Desk setup fit planner</p>
+        <h1>Will it all fit on your desk?</h1>
+        <p class="lede">Tell us your space and your gear. Get a to-scale top-down plan, plain-English fit checks, and a shopping list measured against your budget.</p>
+        <p class="est-note"><span class="badge">Estimates</span> Sizes and prices come from a built-in catalog of generic items.</p>
+      </div>
+    </section>
+
+    <noscript><div class="wrap"><p class="card" style="padding:16px">This planner needs JavaScript to draw your plan. Please enable it and reload.</p></div></noscript>
+
+    <section id="planner" class="wrap planner" aria-label="Planner">
+      <!-- ============ INPUTS ============ -->
+      <form id="form" class="inputs card" novalidate autocomplete="off">
+        <fieldset class="group">
+          <legend><span class="step">1</span> Your space</legend>
+          <p class="hint">The floor area where the desk will go. It sits against the back wall, with room in front for your chair.</p>
+          <div class="row2">
+            <div class="field">
+              <label for="width">Width</label>
+              <div class="affix-wrap"><input id="width" name="width" type="number" inputmode="decimal" min="24" max="240" step="any" value="84" aria-describedby="width-err"><span class="affix">in</span></div>
+              <p class="err" id="width-err" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="depth">Depth</label>
+              <div class="affix-wrap"><input id="depth" name="depth" type="number" inputmode="decimal" min="24" max="240" step="any" value="72" aria-describedby="depth-err"><span class="affix">in</span></div>
+              <p class="err" id="depth-err" role="alert"></p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend><span class="step">2</span> Desk</legend>
+          <div class="row2">
+            <div class="field">
+              <span class="label" id="lbl-standing">Standing desk?</span>
+              <div class="seg" role="radiogroup" aria-labelledby="lbl-standing">
+                <label><input type="radio" name="standing" value="no" checked><span>No</span></label>
+                <label><input type="radio" name="standing" value="yes"><span>Yes</span></label>
+              </div>
+            </div>
+            <div class="field">
+              <span class="label" id="lbl-drawers">Drawers?</span>
+              <div class="seg" role="radiogroup" aria-labelledby="lbl-drawers">
+                <label><input type="radio" name="drawers" value="no"><span>No</span></label>
+                <label><input type="radio" name="drawers" value="yes" checked><span>Yes</span></label>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend><span class="step">3</span> Gear</legend>
+          <div class="field">
+            <span class="label" id="lbl-mcount">Monitors</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-mcount">
+              <label><input type="radio" name="mcount" value="1"><span>1</span></label>
+              <label><input type="radio" name="mcount" value="2" checked><span>2</span></label>
+              <label><input type="radio" name="mcount" value="3"><span>3</span></label>
+            </div>
+          </div>
+          <div id="monitor-sizes" class="monitor-sizes"></div>
+
+          <div class="field">
+            <span class="label" id="lbl-tower">PC tower</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-tower">
+              <label><input type="radio" name="tower" value="floor" checked><span>On the floor</span></label>
+              <label><input type="radio" name="tower" value="desk"><span>On the desk</span></label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="keyboard">Keyboard</label>
+            <select id="keyboard" name="keyboard"></select>
+          </div>
+          <div class="field">
+            <label for="pad">Mouse pad</label>
+            <select id="pad" name="pad"></select>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend><span class="step">4</span> Budget &amp; extras</legend>
+          <div class="field">
+            <label for="budget">Budget <span class="opt">(optional)</span></label>
+            <div class="affix-wrap pre"><span class="affix">$</span><input id="budget" name="budget" type="number" inputmode="decimal" min="1" step="any" placeholder="e.g. 1500" value="1500" aria-describedby="budget-err"></div>
+            <p class="err" id="budget-err" role="alert"></p>
+          </div>
+
+          <div class="field">
+            <span class="label" id="lbl-extras">Extras</span>
+            <div class="chips" role="group" aria-labelledby="lbl-extras">
+              <label class="chip"><input type="checkbox" name="extra" value="chair" checked><span>Office chair</span></label>
+              <label class="chip"><input type="checkbox" name="extra" value="arms"><span>Monitor arms</span></label>
+              <label class="chip"><input type="checkbox" name="extra" value="lamp"><span>Desk lamp</span></label>
+              <label class="chip"><input type="checkbox" name="extra" value="headphones"><span>Headphone stand</span></label>
+              <label class="chip"><input type="checkbox" name="extra" value="cabletray"><span>Cable tray</span></label>
+              <label class="chip" id="chip-fatigue"><input type="checkbox" name="extra" value="fatigue" disabled><span>Anti-fatigue mat</span></label>
+            </div>
+            <p class="hint tight" id="fatigue-hint">The anti-fatigue mat is for standing desks.</p>
+          </div>
+
+          <div class="field">
+            <label for="speakers">Speakers</label>
+            <select id="speakers" name="speakers">
+              <option value="none">None</option>
+              <option value="speakers">Desktop speakers (pair)</option>
+              <option value="studio">Studio monitors (pair)</option>
+            </select>
+          </div>
+        </fieldset>
+      </form>
+
+      <!-- ============ RESULTS ============ -->
+      <div id="results" class="results" tabindex="-1">
+        <div id="verdict" class="verdict card" role="status" aria-live="polite"></div>
+        <p id="stale" class="stale-note" hidden>Showing your last valid plan. Fix the highlighted field to update it.</p>
+
+        <section class="card drawing" aria-labelledby="h-plan">
+          <div class="card-head">
+            <h2 id="h-plan">Top-down plan</h2>
+            <span class="badge neutral">Drawn to scale</span>
+            <a class="edit-link" href="#planner">↑ Edit inputs</a>
+          </div>
+          <div id="canvas" class="canvas"></div>
+          <ul id="legend" class="legend" aria-label="Legend"></ul>
+          <p class="caption">Each grid square is 1 ft × 1 ft. Dashed outlines sit under the desk. Red means it doesn't fit.</p>
+        </section>
+
+        <section class="card" aria-labelledby="h-checks">
+          <div class="card-head"><h2 id="h-checks">Fit checks</h2></div>
+          <ul id="checks" class="checks"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="h-shop">
+          <div class="card-head"><h2 id="h-shop">Shopping list</h2><span class="badge">Estimates</span></div>
+          <div id="shopping"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ============ FOR DESK BRANDS ============ -->
+    <section id="brands" class="brands" aria-labelledby="h-brands">
+      <div class="wrap">
+        <p class="eyebrow light">For desk brands</p>
+        <h2 id="h-brands">Put the fit planner on your own site</h2>
+        <p class="lede light">Let shoppers check that your desks fit their room and their gear before they buy. Embed the planner on your product pages with a few lines of code. Simple monthly pricing.</p>
+
+        <div class="plans">
+          <article class="plan">
+            <h3>Starter</h3>
+            <p class="plan-for">For a single small shop</p>
+            <p class="price"><span class="amt">$29</span><span class="per">/ month</span></p>
+            <ul>
+              <li>1 website</li>
+              <li>Up to 1,000 plans a month</li>
+              <li>Built-in generic catalog</li>
+              <li>“Powered by” badge</li>
+              <li>Email support</li>
+            </ul>
+          </article>
+
+          <article class="plan featured">
+            <p class="ribbon">Most popular</p>
+            <h3>Growth</h3>
+            <p class="plan-for">For brands with a full range</p>
+            <p class="price"><span class="amt">$79</span><span class="per">/ month</span></p>
+            <ul>
+              <li>Up to 3 websites</li>
+              <li>Up to 10,000 plans a month</li>
+              <li>Your own desks in the catalog</li>
+              <li>Your colors and logo</li>
+              <li>No badge</li>
+              <li>Email support</li>
+            </ul>
+          </article>
+
+          <article class="plan">
+            <h3>Scale</h3>
+            <p class="plan-for">For high-traffic stores</p>
+            <p class="price"><span class="amt">$199</span><span class="per">/ month</span></p>
+            <ul>
+              <li>Unlimited websites</li>
+              <li>Up to 50,000 plans a month</li>
+              <li>Everything in Growth</li>
+              <li>Priority support</li>
+            </ul>
+          </article>
+        </div>
+        <p class="fine light">Prices in US dollars, billed monthly.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>Sizes and prices are estimates based on typical generic items. Always check a product's real dimensions and price before you buy.</p>
+    </div>
+  </footer>
+
+  <!-- Mobile summary bar: keeps the verdict and total in view while editing inputs -->
+  <div id="mobilebar" class="mobilebar" hidden>
+    <div class="mb-status" id="mb-status"></div>
+    <a class="mb-btn" href="#results" id="mb-btn">View plan</a>
+  </div>
+
+  <script src="catalog.js" defer></script>
+  <script src="planner.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
