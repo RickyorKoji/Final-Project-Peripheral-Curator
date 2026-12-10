@@ -1,6 +1,6 @@
 /*
  * Built-in catalog: 37 generic items with typical dimensions (inches) and rough
- * US prices (USD). Everything here is an ESTIMATE for planning only. Real
+ * US prices (USD), plus a pricing formula for a made-to-measure desk. Everything here is an ESTIMATE for planning only. Real
  * products vary, so check the actual specs and price before you buy.
  *
  * w = width (left-right), d = depth (front-back), as seen from above.
@@ -60,7 +60,16 @@
   const byId = {};
   items.forEach(function (i) { byId[i.id] = i; });
 
+  // Made-to-measure desk: cut to the user's space. Price is a rough estimate from the
+  // top's area (custom work usually costs more per square inch than a standard size).
+  const custom = {
+    minW: 24, maxW: 96, minD: 24, maxD: 40,
+    fixed: { base: 80, perSqIn: 0.12 },
+    standing: { base: 230, perSqIn: 0.14 },
+  };
+
   root.DESK_CATALOG = {
+    custom: custom,
     items: items,
     byId: byId,
     ofType: function (t) { return items.filter(function (i) { return i.type === t; }); },

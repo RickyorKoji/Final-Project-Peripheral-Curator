@@ -472,7 +472,7 @@
         <input type="radio" name="deskopt" value="${o.desk.id}"${sel ? ' checked' : ''}>
         <span class="o-dot" aria-hidden="true"></span>
         <span class="o-body">
-          <span class="o-top"><b>${o.desk.name}</b>${o.best ? '<span class="o-best">Best match</span>' : ''}</span>
+          <span class="o-top"><b>${o.desk.name}</b>${o.best ? '<span class="o-best">Best match</span>' : ''}${o.custom ? '<span class="o-custom">Custom size</span>' : ''}</span>
           <span class="o-size">${inch(o.desk.w)} × ${inch(o.desk.d)} · ${money(o.desk.price)} est.</span>
           <span class="o-note">${o.note} · Setup ${money(o.total)}</span>${bud}
         </span>

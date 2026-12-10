@@ -155,6 +155,9 @@
     place(group, gx);
     const gc = gx + gW / 2;     // centre of the monitor group
     const backD = group.reduce((m, g) => Math.max(m, g.d), 0);
+    const sideItems = left.concat(right);
+    const deepestSide = sideItems.reduce((m, g) => (!m || g.d > m.d ? g : m), null);   // e.g. a tower on the desk
+    const sideNeed = deepestSide ? K.BACK + deepestSide.d : 0;
 
     /* ---- 3. Front row: keyboard + mouse pad ---- */
     const kb = get[cfg.keyboard], pad = get[cfg.pad], mouse = get.mouse;
@@ -288,6 +291,11 @@
       add('depth', 'fail', 'Desktop is too shallow',
         `Monitors (${inch(backD)} deep) plus the keyboard and ${padName} area (${inch(frontNeed)}) need about ${inch(needDepth)} of desk depth, but this desk is ${inch(DD)}: ${inch(-slack)} short.`,
         -slack);
+    } else if (sideNeed > DD) {
+      const nm = deepestSide.kind === 'tower' ? 'PC tower' : deepestSide.kind === 'lamp' ? 'lamp' : 'headphone stand';
+      add('depth', 'fail', 'Desktop is too shallow',
+        `The ${nm} is ${inch(deepestSide.d)} deep and needs about ${inch(sideNeed)} of desk depth, but this desk is ${inch(DD)}: ${inch(sideNeed - DD)} short.`,
+        sideNeed - DD);
     } else if (slack < K.FRONT_COMFY) {
       add('depth', 'warn', 'Keyboard area is cramped',
         `Only ${inch(slack)} of spare depth, so there's little room for your wrists in front of the keyboard.`);
@@ -326,7 +334,7 @@
     /* ---- 7. Flag the things that are in the wrong place ---- */
     const outside = (s) => s.x < -0.01 || s.x + s.w > W + 0.01 || s.y + s.h > D + 0.01;
     [deskShape].concat(besideShapes).forEach((s) => { if (outside(s)) s.bad = true; });
-    backShapes.forEach(({ s }) => { if (s.x < deskX - 0.01 || s.x + s.w > deskX + DW + 0.01) s.bad = true; });
+    backShapes.forEach(({ s }) => { if (s.x < deskX - 0.01 || s.x + s.w > deskX + DW + 0.01 || s.y + s.h > DD + 0.01) s.bad = true; });
     if (slack < 0 || frontBlocked) frontShapes.forEach((s) => { s.bad = true; });
     if (frontBlocked) backShapes.forEach(({ s, g }) => { if (blockers.indexOf(g) >= 0) s.bad = true; });
     if (chairShape && clearStatus === 'fail') chairShape.bad = true;
@@ -362,6 +370,7 @@
 
     return {
       desk, W, D, deskX, asmW, contentW, kneeRoom,
+      depthNeed: needDepth, sideNeed, viewDepth: widestView ? widestView.item.view : 0,
       shapes, checks, fails, warns, short, legend,
       hasUnder: under.length > 0,
     };
@@ -383,7 +392,7 @@
       unit: item.price, total: item.price == null ? 0 : item.price * qty,
     }, extra));
 
-    push('Desk & storage', desk, 1, { spec: `${inch(desk.w)} × ${inch(desk.d)}` });
+    push('Desk & storage', desk, 1, { spec: `${inch(desk.w)} × ${inch(desk.d)}${desk.custom ? ', cut to your space (price varies by maker)' : ''}` });
     if (cfg.drawers) push('Desk & storage', get.pedestal, 1);
 
     const counts = {};
@@ -430,18 +439,69 @@
     return null;
   }
 
+  /* ================================================================
+   * Made-to-measure desk: as wide as your space allows (after any floor gear that
+   * has to sit beside it), and as deep as your gear needs while leaving chair room.
+   * ================================================================ */
+  function customDesk(cfg, w, d) {
+    const t = cfg.standing ? CAT.custom.standing : CAT.custom.fixed;
+    return {
+      id: 'custom', type: 'desk', custom: true, standing: !!cfg.standing,
+      name: cfg.standing ? 'Made-to-measure standing desk' : 'Made-to-measure desk',
+      w, d, price: Math.round((t.base + t.perSqIn * w * d) / 5) * 5,
+    };
+  }
+
+  function madeToMeasure(cfg) {
+    const C = CAT.custom;
+
+    // How deep does this gear want a desk to be? (probe in an imaginary huge room)
+    const huge = Object.assign({}, cfg, { width: 10000, depth: 10000 });
+    const probe = buildPlan(customDesk(cfg, C.maxW, C.maxD), huge);
+    const target = clamp(Math.ceil(Math.max(C.minD, probe.depthNeed + K.FRONT_COMFY, probe.viewDepth, probe.sideNeed + 1)), C.minD, C.maxD);
+
+    // Ideal depth first, then shallower ones that keep chair room if the space is short on depth.
+    const depths = Array.from(new Set([target, Math.floor(cfg.depth - K.CHAIR_GOOD), Math.floor(cfg.depth - K.CHAIR_MIN)]))
+      .filter((d) => d >= 20 && d <= target)
+      .sort((a, b) => b - a);
+
+    const wTop = Math.min(C.maxW, Math.floor(cfg.width));
+    const fitsBetter = (a, b) => {
+      if (!b) return true;
+      const fa = a.fails === 0, fb = b.fails === 0;
+      if (fa !== fb) return fa;
+      return fa ? a.warns < b.warns : a.short < b.short;
+    };
+
+    let best = null;
+    depths.forEach((d) => {
+      let found = null, closest = null;
+      for (let w = wTop; w >= C.minW; w--) {            // widest desk that works wins
+        const p = buildPlan(customDesk(cfg, w, d), cfg);
+        if (p.fails === 0) { found = p; break; }
+        if (!closest || p.short < closest.short) closest = p;
+      }
+      const cand = found || closest;
+      if (cand && fitsBetter(cand, best)) best = cand;
+    });
+    return best;
+  }
+
   function recommend(raw, deskId) {
     const cfg = normalize(raw);
     const plans = desksFor(cfg).map((d) => buildPlan(d, cfg));
-    const area = (p) => p.desk.w * p.desk.d;
+    const mtm = madeToMeasure(cfg);
+    // Skip it when a standard desk is already exactly that size.
+    if (mtm && !plans.some((p) => p.desk.w === mtm.desk.w && p.desk.d === mtm.desk.d)) plans.push(mtm);
+    const price = (p) => p.desk.price;
     const levelOf = (p) => (p.fails ? 'fail' : p.warns ? 'warn' : 'ok');
 
-    // Best first: desks that fit (fewest tight spots, then smallest), then the closest misses.
+    // Best first: desks that fit (fewest tight spots, then cheapest), then the closest misses.
     const ranked = plans.slice().sort((a, b) => {
       const fa = a.fails === 0, fb = b.fails === 0;
       if (fa !== fb) return fa ? -1 : 1;
-      if (fa) return a.warns - b.warns || area(a) - area(b);
-      return a.short - b.short || area(a) - area(b);
+      if (fa) return a.warns - b.warns || price(a) - price(b);
+      return a.short - b.short || price(a) - price(b);
     });
     const best = ranked[0];
 
@@ -450,7 +510,8 @@
       const flag = p.checks.find((c) => c.status === 'fail') || p.checks.find((c) => c.status === 'warn');
       return {
         desk: p.desk, level: levelOf(p), best: p === best,
-        note: flag ? flag.title : 'Fits comfortably',
+        note: flag ? flag.title : p.desk.custom ? 'Cut to fit your space' : 'Fits comfortably',
+        custom: !!p.desk.custom,
         total: s.total, diff: s.diff,
       };
     });
