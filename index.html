@@ -94,7 +94,11 @@
           <div id="monitor-sizes" class="monitor-sizes"></div>
 
           <div class="field">
-            <span class="label" id="lbl-tower">PC tower</span>
+            <label for="pcsize">PC tower <span class="opt">(whole PC, est. price)</span></label>
+            <select id="pcsize" name="pcsize"></select>
+          </div>
+          <div class="field">
+            <span class="label" id="lbl-tower">Tower placement</span>
             <div class="seg" role="radiogroup" aria-labelledby="lbl-tower">
               <label><input type="radio" name="tower" value="floor" checked><span>On the floor</span></label>
               <label><input type="radio" name="tower" value="desk"><span>On the desk</span></label>

@@ -28,6 +28,9 @@
   $('#pad').innerHTML = CAT.ofType('pad')
     .map((p) => opt(p.id, `${p.name} · ${inch(p.w)} × ${inch(p.d)}`, p.id === 'pad-mat')).join('');
 
+  $('#pcsize').innerHTML = CAT.ofType('pc')
+    .map((p) => opt(p.id, `${p.short} · ${inch(p.w)} × ${inch(p.d)} · ~${money(p.price)}`, p.id === 'pc-mid')).join('');
+
   const monitorOptions = (sel) => CAT.ofType('monitor')
     .map((m) => opt(m.id, `${m.name.replace(/ monitor$/, '')} · ${inch(m.w)} wide`, m.id === sel)).join('');
 
@@ -71,6 +74,7 @@
         width: w, depth: d, budget, extras,
         standing: $('input[name="standing"]:checked').value === 'yes',
         drawers: $('input[name="drawers"]:checked').value === 'yes',
+        pc: $('#pcsize').value,
         tower: $('input[name="tower"]:checked').value,
         monitors: $$('.mon-size').map((s) => s.value),
         keyboard: $('#keyboard').value,
