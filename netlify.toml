@@ -1,3 +1,9 @@
 # Static site: no build step. Netlify serves this folder as-is.
 [build]
   publish = "."
+
+# The planner is meant to be embedded on other sites in an <iframe>.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors *"

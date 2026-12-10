@@ -1,5 +1,5 @@
 /*
- * Built-in catalog: 37 generic items with typical dimensions (inches) and rough
+ * Built-in catalog: 41 generic items with typical dimensions (inches) and rough
  * US prices (USD), plus a pricing formula for a made-to-measure desk. Everything here is an ESTIMATE for planning only. Real
  * products vary, so check the actual specs and price before you buy.
  *
@@ -17,6 +17,12 @@
     { id: 'desk-60', type: 'desk', name: 'Work desk', w: 60, d: 30, price: 209 },
     { id: 'desk-72', type: 'desk', name: 'Large desk', w: 72, d: 30, price: 269 },
     { id: 'sit-40', type: 'desk', standing: true, name: 'Compact electric standing desk', w: 40, d: 24, price: 249 },
+    // L-shaped corner desks: w = run along the back wall, len = how far the return runs out
+    // from the back wall, d = depth of both arms.
+    { id: 'L-55', type: 'desk', shape: 'L', name: 'L-shaped corner desk', w: 55, d: 24, len: 47, price: 179 },
+    { id: 'L-60', type: 'desk', shape: 'L', name: 'L-shaped corner desk', w: 60, d: 24, len: 48, price: 219 },
+    { id: 'L-66', type: 'desk', shape: 'L', name: 'L-shaped corner desk', w: 66, d: 24, len: 60, price: 279 },
+    { id: 'sitL-60', type: 'desk', shape: 'L', standing: true, name: 'L-shaped electric standing desk', w: 60, d: 24, len: 48, price: 599 },
     { id: 'sit-48', type: 'desk', standing: true, name: 'Electric standing desk', w: 48, d: 24, price: 299 },
     { id: 'sit-55', type: 'desk', standing: true, name: 'Electric standing desk', w: 55, d: 28, price: 349 },
     { id: 'sit-60', type: 'desk', standing: true, name: 'Electric standing desk', w: 60, d: 30, price: 399 },

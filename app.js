@@ -2,9 +2,13 @@
 (function () {
   'use strict';
 
+  // Where the "Get started" buttons in "For desk brands" go, e.g. 'mailto:sales@example.com' or an
+  // https:// link. Leave empty and the buttons stay hidden.
+  const BRAND_CONTACT = '';
+
   const CAT = window.DESK_CATALOG;
   const P = window.DeskPlanner;
-  const { inch, num, money } = P;
+  const { inch, num, money, deskSize } = P;
 
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -58,6 +62,40 @@
   /* ---------- read + validate the form ---------- */
   const touched = new Set();
 
+  /* ---------- doors & windows ---------- */
+  const OB_DEFAULT_W = { door: 32, window: 36 };
+  function addObstacle(kind) {
+    const list = $('#obst-list');
+    if ($$('.ob', list).length >= 6) return;
+    const row = document.createElement('div');
+    row.className = 'ob';
+    row.innerHTML = `
+      <select class="ob-kind" aria-label="Type"><option value="door">Door</option><option value="window">Window</option></select>
+      <select class="ob-wall" aria-label="Wall"><option value="back">Back wall</option><option value="left">Left wall</option><option value="right">Right wall</option><option value="front">Front wall</option></select>
+      <label class="ob-num"><span>From</span><span class="num-in"><input class="ob-from" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-label="Starts this far along the wall, in inches"><i>in</i></span></label>
+      <label class="ob-num"><span>Width</span><span class="num-in"><input class="ob-width" type="number" inputmode="decimal" min="12" max="120" step="any" aria-label="Width in inches"><i>in</i></span></label>
+      <button type="button" class="ob-rm" aria-label="Remove this door or window">×</button>`;
+    $('.ob-kind', row).value = kind || 'door';
+    $('.ob-width', row).value = OB_DEFAULT_W[kind || 'door'];
+    list.appendChild(row);
+    $('#obst-add').disabled = $$('.ob', list).length >= 6;
+    return row;
+  }
+
+  function readObstacles(w, d) {
+    const list = []; let err = '';
+    $$('.ob').forEach((row) => {
+      const kind = $('.ob-kind', row).value, wall = $('.ob-wall', row).value;
+      const fromRaw = $('.ob-from', row).value.trim();
+      const from = fromRaw === '' ? 0 : parseFloat(fromRaw), width = parseFloat($('.ob-width', row).value);
+      if (!(from >= 0) || !(width >= 12 && width <= 120)) { err = err || `Check the ${kind}: width 12 to 120 in, and a start of 0 or more.`; return; }
+      const wallLen = (wall === 'back' || wall === 'front') ? w : d;
+      if (wallLen >= 24 && from + width > wallLen + 0.01) { err = err || `The ${kind} on the ${wall} wall runs past the end of that ${num(wallLen)} in wall.`; return; }
+      list.push({ kind, wall, from, width });
+    });
+    return { list, err };
+  }
+
   const checked = (name) => { const el = $(`input[name="${name}"]:checked`); return el ? el.value : null; };
 
   function readConfig() {
@@ -93,10 +131,15 @@
     const extras = {};
     $$('input[name="extra"]').forEach((c) => { extras[c.value] = c.checked && !c.disabled; });
 
+    const ob = readObstacles(w, d);
+    if (ob.err) errs.obst = ob.err;
+
     return {
       errs, missing,
       cfg: {
         width: w, depth: d, budget, extras,
+        corner: checked('corner') || 'none',
+        obstacles: ob.list,
         standing: checked('standing') === 'yes',
         drawers: checked('drawers') === 'yes',
         pc: $('#pcsize').value,
@@ -118,6 +161,7 @@
       el.setAttribute('aria-invalid', show ? 'true' : 'false');
       msg.textContent = show ? errs[id] : '';
     });
+    $('#obst-err').textContent = errs.obst && touched.has('obst') ? errs.obst : '';
   }
 
   function syncFatigue() {
@@ -142,16 +186,16 @@
         : `It doesn't fit for ${fails.length} reasons: ${fails.map((c) => c.title.toLowerCase()).join('; ')}. Details below.`;
     } else if (level === 'warn') {
       const tight = rec.plan.checks.filter((c) => c.status === 'warn').map((c) => c.title.toLowerCase());
-      sub = `A ${inch(desk.w)} × ${inch(desk.d)} ${cfg.standing ? 'standing ' : ''}desk works in your ${inch(cfg.width)} × ${inch(cfg.depth)} space. Watch out for: ${tight.join(', ')}.`;
+      sub = `A ${deskSize(desk)} ${cfg.standing ? 'standing ' : ''}desk works in your ${inch(cfg.width)} × ${inch(cfg.depth)} space. Watch out for: ${tight.join(', ')}.`;
     } else {
-      sub = `A ${inch(desk.w)} × ${inch(desk.d)} ${cfg.standing ? 'standing ' : ''}desk works in your ${inch(cfg.width)} × ${inch(cfg.depth)} space.`;
+      sub = `A ${deskSize(desk)} ${cfg.standing ? 'standing ' : ''}desk works in your ${inch(cfg.width)} × ${inch(cfg.depth)} space.`;
     }
 
     let need = '';
     if (level === 'fail') {
       if (rec.minSpace) {
         const m = rec.minSpace;
-        need = `<p class="v-need"><b>What it would take:</b> about ${inch(m.width)} wide × ${inch(m.depthMin)} deep (${inch(m.depthGood)} deep for comfortable chair room) with the ${inch(m.desk.w)} × ${inch(m.desk.d)} desk. Your space is ${inch(cfg.width)} × ${inch(cfg.depth)}.</p>`;
+        need = `<p class="v-need"><b>What it would take:</b> about ${inch(m.width)} wide × ${inch(m.depthMin)} deep (${inch(m.depthGood)} deep for comfortable chair room) with the ${deskSize(m.desk)} desk. Your space is ${inch(cfg.width)} × ${inch(cfg.depth)}.</p>`;
       } else {
         need = '<p class="v-need"><b>What it would take:</b> no desk in the catalog is big enough for this gear, even in a bigger room. Try fewer or smaller monitors, or move something off the desktop.</p>';
       }
@@ -179,7 +223,7 @@
       </div>
       ${need}
       <div class="v-facts">
-        <div class="fact"><div class="k">${deskLabel}</div><div class="v">${desk.name}<small>${inch(desk.w)} × ${inch(desk.d)} · ${money(desk.price)} est.</small></div></div>
+        <div class="fact"><div class="k">${deskLabel}</div><div class="v">${desk.name}<small>${deskSize(desk)} · ${money(desk.price)} est.</small></div></div>
         ${budgetFact}
       </div>`;
 
@@ -250,7 +294,7 @@
   const SWATCH = {
     desk: COL.wood2, monitor: COL.mon, keyboard: COL.kb, pad: COL.mat, mouse: COL.mouse, tower: COL.tower,
     drawers: COL.drawers, chair: COL.chair, fatigue: COL.fatigue, speaker: COL.speaker, lamp: COL.lamp,
-    headphones: COL.hp, clearance: '#bfe5d2',
+    headphones: COL.hp, clearance: '#bfe5d2', door: '#f6dca6', window: '#8fb8ff',
   };
 
   const f = (n) => Math.round(n * 100) / 100;
@@ -312,6 +356,28 @@
       ? rect(s, `class="o" rx="1" fill="rgba(197,53,47,.2)" stroke="${COL.bad}" stroke-width="1.6" stroke-dasharray="5 3"`)
       : '';
 
+    (plan.obstacles || []).forEach((o) => {
+      const w = o.width, p = o.from;
+      if (o.kind === 'door') {
+        let reg, leaf, arc, gap;
+        if (o.wall === 'back') { reg = [p, 0, w, w]; leaf = [p, 0, p, w]; arc = `M${f(p + w)} 0A${w} ${w} 0 0 1 ${f(p)} ${w}`; gap = [p, 0, p + w, 0]; }
+        else if (o.wall === 'front') { reg = [p, D - w, w, w]; leaf = [p, D, p, D - w]; arc = `M${f(p + w)} ${D}A${w} ${w} 0 0 0 ${f(p)} ${f(D - w)}`; gap = [p, D, p + w, D]; }
+        else if (o.wall === 'left') { reg = [0, p, w, w]; leaf = [0, p, w, p]; arc = `M0 ${f(p + w)}A${w} ${w} 0 0 0 ${w} ${f(p)}`; gap = [0, p, 0, p + w]; }
+        else { reg = [W - w, p, w, w]; leaf = [W, p, W - w, p]; arc = `M${W} ${f(p + w)}A${w} ${w} 0 0 1 ${f(W - w)} ${f(p)}`; gap = [W, p, W, p + w]; }
+        out.push(`<line class="o" x1="${f(gap[0])}" y1="${f(gap[1])}" x2="${f(gap[2])}" y2="${f(gap[3])}" stroke="#fff" stroke-width="7"/>`);
+        out.push(`<rect class="o" x="${f(reg[0])}" y="${f(reg[1])}" width="${f(reg[2])}" height="${f(reg[3])}" fill="#d98a00" fill-opacity=".09" stroke="#d98a00" stroke-width="1.25" stroke-dasharray="5 4"/>`);
+        out.push(`<path class="o" d="${arc}" fill="none" stroke="#b9770a" stroke-width="1" stroke-dasharray="3 3"/>`);
+        out.push(`<line class="o" x1="${f(leaf[0])}" y1="${f(leaf[1])}" x2="${f(leaf[2])}" y2="${f(leaf[3])}" stroke="#b9770a" stroke-width="2.5" stroke-linecap="round"/>`);
+        out.push(label('Door', reg[0] + reg[2] * .62, reg[1] + reg[3] * .62, reg[2] * .5, reg[3] * .5, 'dark', 10));
+      } else {
+        const g = o.wall === 'back' ? [p, 0, p + w, 0] : o.wall === 'front' ? [p, D, p + w, D] : o.wall === 'left' ? [0, p, 0, p + w] : [W, p, W, p + w];
+        out.push(`<line class="o" x1="${f(g[0])}" y1="${f(g[1])}" x2="${f(g[2])}" y2="${f(g[3])}" stroke="#6ea6f5" stroke-width="7"/>`);
+        out.push(`<line class="o" x1="${f(g[0])}" y1="${f(g[1])}" x2="${f(g[2])}" y2="${f(g[3])}" stroke="#fff" stroke-width="3"/>`);
+        if (o.wall === 'back') out.push(label('Window', p + w / 2, px(14), w, px(16), 'dark', 10));
+        if (o.wall === 'front') out.push(label('Window', p + w / 2, D - px(14), w, px(16), 'dark', 10));
+      }
+    });
+
     plan.shapes.forEach((s) => {
       const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
       switch (s.t) {
@@ -327,9 +393,19 @@
           out.push(label(s.label, s.x + px(18), s.y + s.h - px(10), s.w, s.h, 'dark', 10));
           break;
         case 'desk':
-          out.push(rect(s, `class="o" rx="1.4" fill="url(#dp-wood)" stroke="${COL.woodLine}" stroke-width="1.5"`));
-          out.push(rect(s, `rx="1.4" fill="url(#dp-grain)"`));
-          out.push(badOverlay(s));
+          if (s.L) {
+            const x = s.x, y = s.y, w = s.w, h = s.h, a = s.L.arm, dd = s.L.depth;
+            const d = s.L.side === 'left'
+              ? `M${f(x)} ${f(y)}H${f(x + w)}V${f(y + dd)}H${f(x + a)}V${f(y + h)}H${f(x)}Z`
+              : `M${f(x)} ${f(y)}H${f(x + w)}V${f(y + h)}H${f(x + w - a)}V${f(y + dd)}H${f(x)}Z`;
+            out.push(`<path class="o" d="${d}" fill="url(#dp-wood)" stroke="${COL.woodLine}" stroke-width="1.5" stroke-linejoin="round"/>`);
+            out.push(`<path d="${d}" fill="url(#dp-grain)"/>`);
+            if (s.bad) out.push(`<path class="o" d="${d}" fill="rgba(197,53,47,.2)" stroke="${COL.bad}" stroke-width="1.6" stroke-dasharray="5 3" stroke-linejoin="round"/>`);
+          } else {
+            out.push(rect(s, `class="o" rx="1.4" fill="url(#dp-wood)" stroke="${COL.woodLine}" stroke-width="1.5"`));
+            out.push(rect(s, `rx="1.4" fill="url(#dp-grain)"`));
+            out.push(badOverlay(s));
+          }
           break;
         case 'drawers':
           if (s.under) {
@@ -441,7 +517,11 @@
   }
 
   function renderLegend(plan) {
-    $('#legend').innerHTML = plan.legend.map((l) => {
+    const obs = plan.obstacles || [];
+    const items = plan.legend.slice();
+    if (obs.some((o) => o.kind === 'door')) items.push({ t: 'door', name: 'Door swing', dim: 'kept clear' });
+    if (obs.some((o) => o.kind === 'window')) items.push({ t: 'window', name: 'Window', dim: '' });
+    $('#legend').innerHTML = items.map((l) => {
       const dashed = l.under ? ' dashed' : '';
       return `<li><span class="sw${dashed}" style="background:${SWATCH[l.t] || '#ccc'}"></span><span><b>${l.name}</b> <span class="dim">${l.dim}</span></span></li>`;
     }).join('');
@@ -473,7 +553,7 @@
         <span class="o-dot" aria-hidden="true"></span>
         <span class="o-body">
           <span class="o-top"><b>${o.desk.name}</b>${o.best ? '<span class="o-best">Best match</span>' : ''}${o.custom ? '<span class="o-custom">Custom size</span>' : ''}</span>
-          <span class="o-size">${inch(o.desk.w)} × ${inch(o.desk.d)} · ${money(o.desk.price)} est.</span>
+          <span class="o-size">${deskSize(o.desk)} · ${money(o.desk.price)} est.</span>
           <span class="o-note">${o.note} · Setup ${money(o.total)}</span>${bud}
         </span>
         <span class="o-chip ${o.level}">${OPT_CHIP[o.level]}</span>
@@ -544,6 +624,28 @@
   ['width', 'depth', 'budget', 'pcpaid'].forEach((id) => {
     $('#' + id).addEventListener('blur', () => { touched.add(id); schedule(); });
   });
+  $('#obst-add').addEventListener('click', () => {
+    const row = addObstacle('door');
+    touched.add('obst');
+    if (row) $('.ob-kind', row).focus();
+    schedule();
+  });
+  $('#obst-list').addEventListener('click', (e) => {
+    const b = e.target.closest('.ob-rm');
+    if (!b) return;
+    b.closest('.ob').remove();
+    $('#obst-add').disabled = false;
+    touched.add('obst');
+    $('#obst-add').focus();
+    schedule();
+  });
+  $('#obst-list').addEventListener('change', (e) => {
+    touched.add('obst');
+    if (e.target.classList.contains('ob-kind')) {
+      const wEl = $('.ob-width', e.target.closest('.ob'));
+      if (['32', '36', ''].indexOf(wEl.value.trim()) >= 0) wEl.value = OB_DEFAULT_W[e.target.value];
+    }
+  });
   $('#options').addEventListener('change', (e) => {
     if (e.target.name === 'deskopt') { selectedDesk = e.target.value; update(); }
   });
@@ -569,6 +671,57 @@
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     results.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   });
+
+  /* ---------- brands: CTA buttons + embed snippet ---------- */
+  $$('[data-cta]').forEach((a) => { if (BRAND_CONTACT) { a.href = BRAND_CONTACT; a.hidden = false; } });
+
+  const isWeb = /^https?:$/.test(location.protocol);
+  const pageUrl = isWeb ? location.origin + location.pathname.replace(/index\.html$/, '') : 'https://your-site.netlify.app/';
+  const pageOrigin = new URL(pageUrl).origin;
+  const snippet = [
+    '<iframe id="desk-fit-planner" src="' + pageUrl + '?embed=1"',
+    '        title="Desk setup fit planner" loading="lazy"',
+    '        style="width:100%;height:900px;border:0"></iframe>',
+    '<script>',
+    '  window.addEventListener("message", function (e) {',
+    '    if (e.origin !== "' + pageOrigin + '") return;',
+    '    if (!e.data || e.data.type !== "desk-fit-planner:height") return;',
+    '    document.getElementById("desk-fit-planner").style.height = e.data.height + "px";',
+    '  });',
+    '<\/script>',
+  ].join('\n');
+  $('#embed-code').textContent = snippet;
+  $('#copy-embed').addEventListener('click', () => {
+    const btn = $('#copy-embed');
+    const done = () => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy code'; }, 1800); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(snippet).then(done, () => selectCode());
+    } else selectCode();
+    function selectCode() {
+      const r = document.createRange(); r.selectNodeContents($('#embed-code'));
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      btn.textContent = 'Press Ctrl/Cmd+C';
+    }
+  });
+
+  /* ---------- embedded mode (?embed=1) ---------- */
+  const qs = new URLSearchParams(location.search);
+  const accent = (qs.get('accent') || '').replace(/^#/, '');
+  if (/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(accent)) {            // brand color from the embedding site
+    const st = document.documentElement.style;
+    st.setProperty('--brand', '#' + accent);
+    st.setProperty('--brand-ink', 'color-mix(in srgb, #' + accent + ' 78%, #000)');
+    st.setProperty('--brand-soft', 'color-mix(in srgb, #' + accent + ' 12%, #fff)');
+  }
+  if (document.documentElement.classList.contains('embed') && window.parent !== window && 'ResizeObserver' in window) {
+    let lastH = 0;
+    const sendHeight = () => {
+      const h = Math.ceil(document.body.offsetHeight);
+      if (h && h !== lastH) { lastH = h; window.parent.postMessage({ type: 'desk-fit-planner:height', height: h }, '*'); }
+    };
+    new ResizeObserver(sendHeight).observe(document.body);
+    window.addEventListener('load', sendHeight);
+  }
 
   syncMonitorSelects();
   syncFatigue();

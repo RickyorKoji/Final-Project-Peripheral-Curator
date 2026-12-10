@@ -7,6 +7,7 @@
   <meta name="description" content="Will your desk setup fit? Enter your space and gear to get a to-scale top-down plan, plain-English fit checks and a shopping list against your budget.">
   <meta name="theme-color" content="#f4f1ea">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f4fd8'/%3E%3Crect x='6' y='8' width='20' height='12' rx='2.5' fill='%23fff'/%3E%3Crect x='9' y='11' width='6' height='3' rx='1' fill='%231f4fd8'/%3E%3Crect x='17' y='11' width='6' height='3' rx='1' fill='%231f4fd8'/%3E%3Ccircle cx='16' cy='25' r='3' fill='%23fff'/%3E%3C/svg%3E">
+  <script>if (/[?&]embed=1(&|$)/.test(location.search)) document.documentElement.classList.add('embed');</script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -58,6 +59,24 @@
               <div class="affix-wrap"><input id="depth" name="depth" type="number" inputmode="decimal" min="24" max="240" step="any" placeholder="e.g. 84" aria-describedby="depth-err"><span class="affix">in</span></div>
               <p class="err" id="depth-err" role="alert"></p>
             </div>
+          </div>
+
+          <div class="field">
+            <span class="label" id="lbl-corner">Is the desk going in a corner?</span>
+            <div class="seg" role="radiogroup" aria-labelledby="lbl-corner">
+              <label><input type="radio" name="corner" value="none" checked><span>No</span></label>
+              <label><input type="radio" name="corner" value="left"><span>Left wall</span></label>
+              <label><input type="radio" name="corner" value="right"><span>Right wall</span></label>
+            </div>
+            <p class="hint tight">Pick a side wall to also see L-shaped desks. Left and right are as drawn in the plan, with the back wall at the top.</p>
+          </div>
+
+          <div class="field">
+            <span class="label">Doors &amp; windows <span class="opt">(optional)</span></span>
+            <div id="obst-list" class="obst-list"></div>
+            <p class="err" id="obst-err" role="alert"></p>
+            <button type="button" id="obst-add" class="btn-ghost">+ Add a door or window</button>
+            <p class="hint tight">“From” is how far along that wall it starts: from the left end on the back and front walls, from the back wall on the side walls. Doors keep a square of floor clear for the swing.</p>
           </div>
         </fieldset>
 
@@ -219,6 +238,7 @@
               <li>“Powered by” badge</li>
               <li>Email support</li>
             </ul>
+            <a class="plan-cta" data-cta hidden>Get started</a>
           </article>
 
           <article class="plan featured">
@@ -229,11 +249,11 @@
             <ul>
               <li>Up to 3 websites</li>
               <li>Up to 10,000 plans a month</li>
-              <li>Your own desks in the catalog</li>
-              <li>Your colors and logo</li>
+              <li>Matches your brand color</li>
               <li>No badge</li>
               <li>Email support</li>
             </ul>
+            <a class="plan-cta" data-cta hidden>Get started</a>
           </article>
 
           <article class="plan">
@@ -246,12 +266,26 @@
               <li>Everything in Growth</li>
               <li>Priority support</li>
             </ul>
+            <a class="plan-cta" data-cta hidden>Get started</a>
           </article>
         </div>
         <p class="fine light">Prices in US dollars, billed monthly.</p>
+
+        <div class="embed-box">
+          <h3>Embedding takes one snippet</h3>
+          <p class="embed-lede">Paste this where you want the planner to appear. It sizes itself to fit your page, and works on phones.</p>
+          <div class="code-wrap">
+            <pre><code id="embed-code" tabindex="0"></code></pre>
+            <button type="button" id="copy-embed" class="btn-copy">Copy code</button>
+          </div>
+          <p class="fine light">Match your brand color by adding <code>&amp;accent=0b6b4f</code> (any 6-digit hex color) to the <code>src</code> link.
+            <a href="?embed=1&amp;accent=0b6b4f" target="_blank" rel="noopener">Preview the embedded version</a></p>
+        </div>
       </div>
     </section>
   </main>
+
+  <p class="embed-foot">Powered by <a href="./" target="_blank" rel="noopener">Desk Fit Planner</a>. Sizes and prices are estimates.</p>
 
   <footer class="site-footer">
     <div class="wrap">
