@@ -1,5 +1,5 @@
 /*
- * Built-in catalog: 35 generic items with typical dimensions (inches) and rough
+ * Built-in catalog: 37 generic items with typical dimensions (inches) and rough
  * US prices (USD). Everything here is an ESTIMATE for planning only. Real
  * products vary, so check the actual specs and price before you buy.
  *
@@ -12,9 +12,11 @@
     /* ---------- Desks ---------- */
     { id: 'desk-40', type: 'desk', name: 'Compact desk', w: 40, d: 24, price: 89 },
     { id: 'desk-48', type: 'desk', name: 'Basic desk', w: 48, d: 24, price: 119 },
+    { id: 'desk-40d', type: 'desk', name: 'Compact deep desk', w: 40, d: 30, price: 129 },
     { id: 'desk-55', type: 'desk', name: 'Home-office desk', w: 55, d: 28, price: 159 },
     { id: 'desk-60', type: 'desk', name: 'Work desk', w: 60, d: 30, price: 209 },
     { id: 'desk-72', type: 'desk', name: 'Large desk', w: 72, d: 30, price: 269 },
+    { id: 'sit-40', type: 'desk', standing: true, name: 'Compact electric standing desk', w: 40, d: 24, price: 249 },
     { id: 'sit-48', type: 'desk', standing: true, name: 'Electric standing desk', w: 48, d: 24, price: 299 },
     { id: 'sit-55', type: 'desk', standing: true, name: 'Electric standing desk', w: 55, d: 28, price: 349 },
     { id: 'sit-60', type: 'desk', standing: true, name: 'Electric standing desk', w: 60, d: 30, price: 399 },

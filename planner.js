@@ -24,7 +24,8 @@
     KB_PAD_GAP: 3,      // between keyboard and a small mouse pad
     MOUSE_GAP: 2.5,     // between keyboard and mouse on a desk mat
     UNDER_MARGIN: 1,    // gap between under-desk gear and the desk legs
-    KNEE_MIN: 24,       // open knee room needed if gear goes under the desk
+    KNEE_MIN: 20,       // least open knee room allowed if gear goes under the desk
+    KNEE_GOOD: 24,      // knee room that feels comfortable
     SIDE_GAP: 1,        // gap between the desk and floor gear beside it
     CHAIR_MIN: 30,      // minimum room behind the desk to pull a chair out
     CHAIR_GOOD: 36,     // comfortable room behind the desk
@@ -48,7 +49,7 @@
     const c = Object.assign({
       width: 84, depth: 72, standing: false, drawers: true,
       monitors: ['mon-27', 'mon-27'], pc: 'pc-mid', pcOwned: false, tower: 'floor', keyboard: 'kb-tkl', pad: 'pad-mat',
-      budget: null, speakers: 'none',
+      budget: null, pcPaid: 0, speakers: 'none',
     }, raw);
     c.extras = Object.assign(
       { chair: true, arms: false, lamp: false, headphones: false, cabletray: false, fatigue: false },
@@ -316,9 +317,10 @@
       const nm = (f) => (f.key === 'tower' ? 'PC tower' : 'drawers');
       const verb = (arr) => (arr.length === 1 && arr[0].key === 'tower' ? 'goes' : 'go');
       const parts = [];
-      if (under.length) parts.push(`${ucFirst(list(under.map(nm)))} ${verb(under)} under the desk, leaving ${inch(kneeRoom)} of open knee room.`);
+      const snug = under.length > 0 && kneeRoom < K.KNEE_GOOD;
+      if (under.length) parts.push(`${ucFirst(list(under.map(nm)))} ${verb(under)} under the desk, leaving ${inch(kneeRoom)} of open knee room${snug ? ` (${inch(K.KNEE_GOOD)} is more comfortable)` : ''}.`);
       if (beside.length) parts.push(`${ucFirst(list(beside.map(nm)))} ${verb(beside)} beside the desk because the ${inch(DW)} desk is too narrow to hold ${beside.length > 1 ? 'them' : 'it'} underneath and still keep ${inch(K.KNEE_MIN)} of knee room.`);
-      add('floor', 'info', beside.length ? 'Some gear moved beside the desk' : 'Floor gear tucks under the desk', parts.join(' '));
+      add('floor', snug ? 'warn' : 'info', snug ? 'Knee room is snug' : beside.length ? 'Some gear moved beside the desk' : 'Floor gear tucks under the desk', parts.join(' '));
     }
 
     /* ---- 7. Flag the things that are in the wrong place ---- */
@@ -402,13 +404,15 @@
     if (cfg.extras.cabletray) push('Comfort & extras', get.cabletray, 1);
 
     const pcItem = get[cfg.pc] || get['pc-mid'];
+    // An owned PC counts toward the budget at what you paid for it (nothing if you leave that blank).
+    const paid = cfg.pcOwned ? Math.max(0, Number(cfg.pcPaid) || 0) : 0;
     push('Computer', pcItem, 1, cfg.pcOwned
-      ? { owned: true, total: 0, name: 'Your PC tower', spec: `${inch(pcItem.w)} × ${inch(pcItem.d)} footprint` }
+      ? { owned: true, paid, total: paid, name: 'Your PC tower', spec: `${inch(pcItem.w)} × ${inch(pcItem.d)} footprint` }
       : {});
 
     const total = lines.reduce((s, l) => s + l.total, 0);
     const budget = cfg.budget == null ? null : cfg.budget;
-    return { lines, total, budget, diff: budget == null ? null : budget - total };
+    return { lines, total, spent: paid, newTotal: total - paid, budget, diff: budget == null ? null : budget - total };
   }
 
   /* ================================================================
@@ -426,45 +430,54 @@
     return null;
   }
 
-  function recommend(raw) {
+  function recommend(raw, deskId) {
     const cfg = normalize(raw);
     const plans = desksFor(cfg).map((d) => buildPlan(d, cfg));
     const area = (p) => p.desk.w * p.desk.d;
+    const levelOf = (p) => (p.fails ? 'fail' : p.warns ? 'warn' : 'ok');
 
-    const fitting = plans.filter((p) => p.fails === 0).sort((a, b) => a.warns - b.warns || area(a) - area(b));
-    let plan, level;
-    if (fitting.length) {
-      plan = fitting[0];
-      level = plan.warns ? 'warn' : 'ok';
-    } else {
-      plan = plans.slice().sort((a, b) => a.short - b.short || area(a) - area(b))[0];
-      level = 'fail';
-    }
+    // Best first: desks that fit (fewest tight spots, then smallest), then the closest misses.
+    const ranked = plans.slice().sort((a, b) => {
+      const fa = a.fails === 0, fb = b.fails === 0;
+      if (fa !== fb) return fa ? -1 : 1;
+      if (fa) return a.warns - b.warns || area(a) - area(b);
+      return a.short - b.short || area(a) - area(b);
+    });
+    const best = ranked[0];
+
+    const options = ranked.map((p) => {
+      const s = shopping(cfg, p.desk);
+      const flag = p.checks.find((c) => c.status === 'fail') || p.checks.find((c) => c.status === 'warn');
+      return {
+        desk: p.desk, level: levelOf(p), best: p === best,
+        note: flag ? flag.title : 'Fits comfortably',
+        total: s.total, diff: s.diff,
+      };
+    });
+
+    const plan = ranked.find((p) => p.desk.id === deskId) || best;
+    const level = levelOf(plan);
 
     const shop = shopping(cfg, plan.desk);
+    const incl = shop.spent > 0 ? ' (including what you paid for your PC)' : '';
     if (shop.budget == null) {
       plan.checks.push({ id: 'budget', status: 'info', title: 'No budget set',
-        detail: `Estimated total is ${money(shop.total)}. Add a budget to see how this compares.`, short: 0 });
+        detail: `Estimated total is ${money(shop.total)}${incl}. Add a budget to see how this compares.`, short: 0 });
     } else if (shop.diff >= 0) {
       plan.checks.push({ id: 'budget', status: 'ok', title: 'Within budget',
-        detail: `Estimated total ${money(shop.total)} is ${money(shop.diff)} under your ${money(shop.budget)} budget.`, short: 0 });
+        detail: `Estimated total ${money(shop.total)}${incl} is ${money(shop.diff)} under your ${money(shop.budget)} budget.`, short: 0 });
     } else {
       plan.checks.push({ id: 'budget', status: 'fail', title: 'Over budget',
-        detail: `Estimated total ${money(shop.total)} is ${money(-shop.diff)} over your ${money(shop.budget)} budget.`, short: 0 });
+        detail: `Estimated total ${money(shop.total)}${incl} is ${money(-shop.diff)} over your ${money(shop.budget)} budget.`, short: 0 });
     }
 
     const firstFail = plan.checks.find((c) => c.status === 'fail' && c.id !== 'budget');
-    const reason = level === 'ok'
-      ? `The smallest ${cfg.standing ? 'standing ' : ''}desk in the catalog that fits your gear and your space comfortably.`
-      : level === 'warn'
-        ? 'The best option in the catalog. It fits, but a few spots are tight.'
-        : 'The closest match in the catalog, but it doesn\'t fit. See why below.';
-
     plan.summary = `Top-down plan to scale: a ${inch(plan.desk.w)} by ${inch(plan.desk.d)} desk against the back wall of a ${inch(cfg.width)} by ${inch(cfg.depth)} space. ` +
       (level === 'fail' ? 'It does not fit.' : level === 'warn' ? 'It fits, with some tight spots.' : 'Everything fits.');
 
     return {
-      cfg, desk: plan.desk, plan, level, reason, shop,
+      cfg, desk: plan.desk, plan, level, shop, options,
+      isBest: plan === best,
       problem: firstFail || null,
       minSpace: level === 'fail' ? minimumSpace(cfg) : null,
     };

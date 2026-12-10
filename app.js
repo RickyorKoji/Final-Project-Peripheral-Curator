@@ -43,7 +43,7 @@
     .map((m) => opt(m.id, `${m.name.replace(/ monitor$/, '')} · ${inch(m.w)} wide`, m.id === sel)).join('');
 
   function syncMonitorSelects() {
-    const n = parseInt($('input[name="mcount"]:checked').value, 10);
+    const n = parseInt(checked('mcount') || '1', 10);
     const box = $('#monitor-sizes');
     const prev = $$('select', box).map((s) => s.value);
     const fill = prev.length ? prev[prev.length - 1] : 'mon-27';
@@ -58,12 +58,20 @@
   /* ---------- read + validate the form ---------- */
   const touched = new Set();
 
+  const checked = (name) => { const el = $(`input[name="${name}"]:checked`); return el ? el.value : null; };
+
   function readConfig() {
     const errs = {};
-    const w = parseFloat($('#width').value);
-    const d = parseFloat($('#depth').value);
-    if (!(w >= 24 && w <= 240)) errs.width = 'Enter a width from 24 to 240 inches.';
-    if (!(d >= 24 && d <= 240)) errs.depth = 'Enter a depth from 24 to 240 inches.';
+    const missing = [];
+
+    const wRaw = $('#width').value.trim(), dRaw = $('#depth').value.trim();
+    const w = parseFloat(wRaw), d = parseFloat(dRaw);
+    if (wRaw === '') missing.push('width');
+    else if (!(w >= 24 && w <= 240)) errs.width = 'Enter a width from 24 to 240 inches.';
+    if (dRaw === '') missing.push('depth');
+    else if (!(d >= 24 && d <= 240)) errs.depth = 'Enter a depth from 24 to 240 inches.';
+    if (checked('standing') === null) missing.push('standing');
+    if (checked('drawers') === null) missing.push('drawers');
 
     const raw = $('#budget').value.trim();
     let budget = null;
@@ -73,18 +81,28 @@
       else budget = b;
     }
 
+    const owned = $('#pcowned').checked;
+    const paidRaw = $('#pcpaid').value.trim();
+    let pcPaid = 0;
+    if (owned && paidRaw !== '') {
+      const p = parseFloat(paidRaw);
+      if (!(p >= 0 && p <= 1000000)) errs.pcpaid = 'Enter an amount of $0 or more, or leave it blank.';
+      else pcPaid = p;
+    }
+
     const extras = {};
     $$('input[name="extra"]').forEach((c) => { extras[c.value] = c.checked && !c.disabled; });
 
     return {
-      errs,
+      errs, missing,
       cfg: {
         width: w, depth: d, budget, extras,
-        standing: $('input[name="standing"]:checked').value === 'yes',
-        drawers: $('input[name="drawers"]:checked').value === 'yes',
+        standing: checked('standing') === 'yes',
+        drawers: checked('drawers') === 'yes',
         pc: $('#pcsize').value,
-        pcOwned: $('#pcowned').checked,
-        tower: $('input[name="tower"]:checked').value,
+        pcOwned: owned,
+        pcPaid,
+        tower: checked('tower'),
         monitors: $$('.mon-size').map((s) => s.value),
         keyboard: $('#keyboard').value,
         pad: $('#pad').value,
@@ -94,7 +112,7 @@
   }
 
   function showErrors(errs) {
-    ['width', 'depth', 'budget'].forEach((id) => {
+    ['width', 'depth', 'budget', 'pcpaid'].forEach((id) => {
       const el = $('#' + id), msg = $('#' + id + '-err');
       const show = errs[id] && touched.has(id);
       el.setAttribute('aria-invalid', show ? 'true' : 'false');
@@ -103,12 +121,14 @@
   }
 
   function syncFatigue() {
-    const standing = $('input[name="standing"]:checked').value === 'yes';
+    const standing = checked('standing') === 'yes';
     const box = $('#chip-fatigue input');
     box.disabled = !standing;
     if (!standing) box.checked = false;
     $('#fatigue-hint').hidden = standing;
   }
+
+  function syncPaid() { $('#paid-field').hidden = !$('#pcowned').checked; }
 
   /* ---------- verdict / checks / shopping (HTML) ---------- */
   function renderVerdict(rec) {
@@ -137,16 +157,17 @@
       }
     }
 
+    const incl = shop.spent > 0 ? `<small>Includes ${money(shop.spent)} for your PC</small>` : '';
     let budgetFact;
     if (shop.budget == null) {
-      budgetFact = `<div class="fact"><div class="k">Estimated total</div><div class="v">${money(shop.total)}<small>No budget set</small></div></div>`;
+      budgetFact = `<div class="fact"><div class="k">Estimated total</div><div class="v">${money(shop.total)}<small>No budget set</small>${incl}</div></div>`;
     } else if (shop.diff >= 0) {
-      budgetFact = `<div class="fact good"><div class="k">Estimated total</div><div class="v">${money(shop.total)}<small>${money(shop.diff)} under your ${money(shop.budget)} budget</small></div></div>`;
+      budgetFact = `<div class="fact good"><div class="k">Estimated total</div><div class="v">${money(shop.total)}<small>${money(shop.diff)} under your ${money(shop.budget)} budget</small>${incl}</div></div>`;
     } else {
-      budgetFact = `<div class="fact over"><div class="k">Estimated total</div><div class="v">${money(shop.total)}<small>${money(-shop.diff)} over your ${money(shop.budget)} budget</small></div></div>`;
+      budgetFact = `<div class="fact over"><div class="k">Estimated total</div><div class="v">${money(shop.total)}<small>${money(-shop.diff)} over your ${money(shop.budget)} budget</small>${incl}</div></div>`;
     }
 
-    const deskLabel = level === 'fail' ? 'Closest desk' : 'Recommended desk';
+    const deskLabel = !rec.isBest ? 'Your pick' : level === 'fail' ? 'Closest desk' : 'Recommended desk';
     $('#verdict').className = `verdict card ${level}`;
     $('#verdict').innerHTML = `
       <div class="v-top">
@@ -193,7 +214,7 @@
       <div class="s-group">
         <h3>${g.name}</h3>
         ${g.lines.map((l) => l.owned
-          ? `<div class="line owned"><div><span class="l-name">${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>Already owned</strong></div></div>`
+          ? `<div class="line owned"><div><span class="l-name">${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>${l.paid > 0 ? money(l.paid) + ' paid' : 'Already owned'}</strong><small>${l.paid > 0 ? 'counts toward your budget' : 'not in your total'}</small></div></div>`
           : `<div class="line"><div><span class="l-name">${l.qty > 1 ? l.qty + ' × ' : ''}${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>~${money(l.total)}</strong>${l.qty > 1 ? `<small>~${money(l.unit)} each</small>` : ''}</div></div>`).join('')}
       </div>`).join('');
 
@@ -209,6 +230,8 @@
 
     $('#shopping').innerHTML = `${html}
       <div class="totals">
+        ${shop.spent > 0 ? `<div class="t-row"><span class="k">New purchases</span><span>~${money(shop.newTotal)}</span></div>
+        <div class="t-row"><span class="k">Your PC (already paid)</span><span>${money(shop.spent)}</span></div>` : ''}
         <div class="t-row"><span class="k">Estimated total</span><span class="big">${money(shop.total)}</span></div>
         ${budgetHtml}
       </div>
@@ -232,7 +255,7 @@
 
   const f = (n) => Math.round(n * 100) / 100;
 
-  function renderSvg(plan, cw) {
+  function renderSvg(plan, cw, maxH) {
     const W = plan.W, D = plan.D;
     let minX = 0, minY = 0, maxX = W, maxY = D;
     plan.shapes.forEach((s) => {
@@ -243,7 +266,10 @@
     // px padding around the drawing for dimension lines + labels
     const PL = 44, PR = 14, PT = 40, PB = 46;
     const bw = maxX - minX;
-    const u = bw / Math.max(160, cw - PL - PR);          // inches per CSS pixel
+    const bh = maxY - minY;
+    // inches per CSS pixel: wide enough for the container AND short enough to stay on screen
+    const u = Math.max(bw / Math.max(160, cw - PL - PR), bh / Math.max(240, maxH - PT - PB));
+    const pxW = bw / u + PL + PR;                         // rendered width in CSS px
     const vx = minX - PL * u, vy = minY - PT * u;
     const vw = bw + (PL + PR) * u, vh = (maxY - minY) + (PT + PB) * u;
     const px = (n) => f(n * u);
@@ -411,7 +437,7 @@
     out.push(dimH(plan.deskX, plan.deskX + plan.desk.w, -px(20), `${inch(plan.desk.w)} desk`, -px(31)));
 
     const aria = plan.summary || 'Top-down plan of the desk setup';
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" role="img" aria-label="${aria}">${out.join('')}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}" style="width:${Math.floor(pxW)}px" role="img" aria-label="${aria}">${out.join('')}</svg>`;
   }
 
   function renderLegend(plan) {
@@ -430,19 +456,70 @@
     const box = $('#canvas');
     const cw = box.clientWidth || 640;
     lastWidth = cw;
-    box.innerHTML = renderSvg(last.plan, cw - 12);
+    box.innerHTML = renderSvg(last.plan, cw - 12, Math.min(window.innerHeight * 0.85, 900));
   }
 
+  const OPT_CHIP = { ok: 'Fits', warn: 'Tight', fail: "Doesn't fit" };
+
+  function renderOptions(rec) {
+    $('#options').innerHTML = rec.options.map((o) => {
+      const sel = o.desk.id === rec.desk.id;
+      let bud = '';
+      if (o.diff != null) bud = o.diff >= 0
+        ? `<span class="o-note"><span class="o-bud ok">${money(o.diff)} under budget</span></span>`
+        : `<span class="o-note"><span class="o-bud over">${money(-o.diff)} over budget</span></span>`;
+      return `<label class="dopt ${o.level}${sel ? ' selected' : ''}">
+        <input type="radio" name="deskopt" value="${o.desk.id}"${sel ? ' checked' : ''}>
+        <span class="o-dot" aria-hidden="true"></span>
+        <span class="o-body">
+          <span class="o-top"><b>${o.desk.name}</b>${o.best ? '<span class="o-best">Best match</span>' : ''}</span>
+          <span class="o-size">${inch(o.desk.w)} × ${inch(o.desk.d)} · ${money(o.desk.price)} est.</span>
+          <span class="o-note">${o.note} · Setup ${money(o.total)}</span>${bud}
+        </span>
+        <span class="o-chip ${o.level}">${OPT_CHIP[o.level]}</span>
+      </label>`;
+    }).join('');
+  }
+
+  const TODO = {
+    width: 'Your space’s width',
+    depth: 'Your space’s depth',
+    standing: 'Standing desk: yes or no',
+    drawers: 'Drawers: yes or no',
+  };
+
+  function showEmpty(missing) {
+    results.classList.add('is-empty');
+    results.classList.remove('stale');
+    $('#stale').hidden = true;
+    $('#todo').innerHTML = Object.keys(TODO).map((k) => {
+      const done = missing.indexOf(k) < 0;
+      return `<li class="${done ? 'done' : ''}"><span class="t-ico" aria-hidden="true">${done ? ICON.ok : ''}</span>${TODO[k]}</li>`;
+    }).join('');
+    $('#mb-status').innerHTML = `<span class="mb-dot info">${ICON.info}</span><span class="mb-text"><b>Your desk options</b><span>Answer ${missing.length} more above to see them</span></span>`;
+    $('#mb-btn').hidden = true;
+    $('#mobilebar').hidden = false;
+    last = null;
+  }
+
+  let selectedDesk = null;
+
   function update() {
-    const { cfg, errs } = readConfig();
+    const { cfg, errs, missing } = readConfig();
     showErrors(errs);
     const bad = Object.keys(errs).length > 0;
+
+    if (missing.length) { showEmpty(missing); return; }
     results.classList.toggle('stale', bad && !!last);
     $('#stale').hidden = !(bad && last);
     if (bad) return;
 
-    last = P.recommend(cfg);
+    results.classList.remove('is-empty');
+    $('#mb-btn').hidden = false;
+    last = P.recommend(cfg, selectedDesk);
+    if (!last.options.some((o) => o.desk.id === selectedDesk)) selectedDesk = null;
     renderVerdict(last);
+    renderOptions(last);
     drawCanvas();
     renderLegend(last.plan);
     renderChecks(last);
@@ -459,13 +536,16 @@
     schedule();
   });
   form.addEventListener('change', (e) => {
-    if (e.target.name === 'pcowned') fillPcOptions();
+    if (e.target.name === 'pcowned') { fillPcOptions(); syncPaid(); }
     if (e.target.name === 'mcount') syncMonitorSelects();
     if (e.target.name === 'standing') syncFatigue();
     schedule();
   });
-  ['width', 'depth', 'budget'].forEach((id) => {
+  ['width', 'depth', 'budget', 'pcpaid'].forEach((id) => {
     $('#' + id).addEventListener('blur', () => { touched.add(id); schedule(); });
+  });
+  $('#options').addEventListener('change', (e) => {
+    if (e.target.name === 'deskopt') { selectedDesk = e.target.value; update(); }
   });
 
   // Redraw the SVG when its container changes width, so labels stay a readable size.
@@ -474,9 +554,8 @@
       const w = $('#canvas').clientWidth;
       if (last && Math.abs(w - lastWidth) >= 2) drawCanvas();
     }).observe($('#canvas'));
-  } else {
-    window.addEventListener('resize', drawCanvas);
   }
+  window.addEventListener('resize', () => { if (last) drawCanvas(); });
 
   // Mobile bar: hide it while the results are on screen.
   const bar = $('#mobilebar');
@@ -493,5 +572,6 @@
 
   syncMonitorSelects();
   syncFatigue();
+  syncPaid();
   update();
 })();

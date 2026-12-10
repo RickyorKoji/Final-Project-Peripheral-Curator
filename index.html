@@ -50,12 +50,12 @@
           <div class="row2">
             <div class="field">
               <label for="width">Width</label>
-              <div class="affix-wrap"><input id="width" name="width" type="number" inputmode="decimal" min="24" max="240" step="any" value="84" aria-describedby="width-err"><span class="affix">in</span></div>
+              <div class="affix-wrap"><input id="width" name="width" type="number" inputmode="decimal" min="24" max="240" step="any" placeholder="e.g. 42" aria-describedby="width-err"><span class="affix">in</span></div>
               <p class="err" id="width-err" role="alert"></p>
             </div>
             <div class="field">
               <label for="depth">Depth</label>
-              <div class="affix-wrap"><input id="depth" name="depth" type="number" inputmode="decimal" min="24" max="240" step="any" value="72" aria-describedby="depth-err"><span class="affix">in</span></div>
+              <div class="affix-wrap"><input id="depth" name="depth" type="number" inputmode="decimal" min="24" max="240" step="any" placeholder="e.g. 84" aria-describedby="depth-err"><span class="affix">in</span></div>
               <p class="err" id="depth-err" role="alert"></p>
             </div>
           </div>
@@ -67,7 +67,7 @@
             <div class="field">
               <span class="label" id="lbl-standing">Standing desk?</span>
               <div class="seg" role="radiogroup" aria-labelledby="lbl-standing">
-                <label><input type="radio" name="standing" value="no" checked><span>No</span></label>
+                <label><input type="radio" name="standing" value="no"><span>No</span></label>
                 <label><input type="radio" name="standing" value="yes"><span>Yes</span></label>
               </div>
             </div>
@@ -75,7 +75,7 @@
               <span class="label" id="lbl-drawers">Drawers?</span>
               <div class="seg" role="radiogroup" aria-labelledby="lbl-drawers">
                 <label><input type="radio" name="drawers" value="no"><span>No</span></label>
-                <label><input type="radio" name="drawers" value="yes" checked><span>Yes</span></label>
+                <label><input type="radio" name="drawers" value="yes"><span>Yes</span></label>
               </div>
             </div>
           </div>
@@ -86,8 +86,8 @@
           <div class="field">
             <span class="label" id="lbl-mcount">Monitors</span>
             <div class="seg" role="radiogroup" aria-labelledby="lbl-mcount">
-              <label><input type="radio" name="mcount" value="1"><span>1</span></label>
-              <label><input type="radio" name="mcount" value="2" checked><span>2</span></label>
+              <label><input type="radio" name="mcount" value="1" checked><span>1</span></label>
+              <label><input type="radio" name="mcount" value="2"><span>2</span></label>
               <label><input type="radio" name="mcount" value="3"><span>3</span></label>
             </div>
           </div>
@@ -99,6 +99,11 @@
             <div class="chips own-chip">
               <label class="chip"><input type="checkbox" id="pcowned" name="pcowned"><span>I already own a PC</span></label>
             </div>
+          </div>
+          <div class="field" id="paid-field" hidden>
+            <label for="pcpaid">What you paid <span class="opt">(counts toward your budget)</span></label>
+            <div class="affix-wrap pre"><span class="affix">$</span><input id="pcpaid" name="pcpaid" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 1300" aria-describedby="pcpaid-err"></div>
+            <p class="err" id="pcpaid-err" role="alert"></p>
           </div>
           <div class="field">
             <span class="label" id="lbl-tower">Tower placement</span>
@@ -122,7 +127,7 @@
           <legend><span class="step">4</span> Budget &amp; extras</legend>
           <div class="field">
             <label for="budget">Budget <span class="opt">(optional)</span></label>
-            <div class="affix-wrap pre"><span class="affix">$</span><input id="budget" name="budget" type="number" inputmode="decimal" min="1" step="any" placeholder="e.g. 2500" value="2500" aria-describedby="budget-err"></div>
+            <div class="affix-wrap pre"><span class="affix">$</span><input id="budget" name="budget" type="number" inputmode="decimal" min="1" step="any" placeholder="e.g. 1800" aria-describedby="budget-err"></div>
             <p class="err" id="budget-err" role="alert"></p>
           </div>
 
@@ -151,9 +156,26 @@
       </form>
 
       <!-- ============ RESULTS ============ -->
-      <div id="results" class="results" tabindex="-1">
+      <div id="results" class="results is-empty" tabindex="-1">
+        <section id="empty" class="card empty-card" aria-labelledby="h-empty" aria-live="polite">
+          <svg class="empty-ill" viewBox="0 0 120 80" aria-hidden="true">
+            <rect x="6" y="6" width="108" height="68" rx="8" fill="#fff" stroke="#c9c3b3" stroke-width="2" stroke-dasharray="6 5"/>
+            <rect x="26" y="14" width="68" height="26" rx="4" fill="#ecd5ad" stroke="#b48f5b" stroke-width="2"/>
+            <rect x="40" y="19" width="16" height="4" rx="2" fill="#1b2535"/><rect x="64" y="19" width="16" height="4" rx="2" fill="#1b2535"/>
+            <circle cx="60" cy="56" r="8" fill="#5b687c"/>
+          </svg>
+          <h2 id="h-empty">Tell us about your space</h2>
+          <p>Fill in these and we'll show the desks that fit, ranked for you.</p>
+          <ul id="todo" class="todo"></ul>
+        </section>
         <div id="verdict" class="verdict card" role="status" aria-live="polite"></div>
         <p id="stale" class="stale-note" hidden>Showing your last valid plan. Fix the highlighted field to update it.</p>
+
+        <section id="options-card" class="card" aria-labelledby="h-opts">
+          <div class="card-head"><h2 id="h-opts">Desk options</h2><span class="badge neutral">For your space</span></div>
+          <p class="opts-sub">Best match first. Pick any desk to see it drawn in your space.</p>
+          <div id="options" class="opts" role="radiogroup" aria-labelledby="h-opts"></div>
+        </section>
 
         <section class="card drawing" aria-labelledby="h-plan">
           <div class="card-head">
