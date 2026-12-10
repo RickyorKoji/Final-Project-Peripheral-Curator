@@ -401,7 +401,7 @@
     if (cfg.extras.headphones) push('Comfort & extras', get.headphones, 1);
     if (cfg.extras.cabletray) push('Comfort & extras', get.cabletray, 1);
 
-    push('Your PC', get['pc-tower'], 1, { unpriced: true, note: 'Not priced' });
+    push('Computer', get['pc-tower'], 1);
 
     const total = lines.reduce((s, l) => s + l.total, 0);
     const budget = cfg.budget == null ? null : cfg.budget;

@@ -42,7 +42,7 @@
     /* ---------- Everything else ---------- */
     { id: 'mouse', type: 'mouse', name: 'Wireless mouse', w: 2.6, d: 4.6, price: 39 },
     { id: 'pedestal', type: 'storage', name: 'Rolling 3-drawer pedestal', w: 15.5, d: 20, price: 89 },
-    { id: 'pc-tower', type: 'pc', name: 'PC tower (mid-tower)', w: 8.5, d: 18, price: null, spec: 'typical ATX mid-tower; you supply it' },
+    { id: 'pc-tower', type: 'pc', name: 'PC tower (mid-range desktop)', w: 8.5, d: 18, price: 899, spec: '8.5″ × 18″, typical ATX mid-tower' },
     { id: 'chair', type: 'chair', name: 'Ergonomic office chair', w: 26, d: 26, price: 189, spec: 'about 26″ across the base' },
     { id: 'arm', type: 'accessory', name: 'Monitor arm', w: 3, d: 3, price: 45, spec: 'clamp-on, one per monitor' },
     { id: 'lamp', type: 'accessory', name: 'LED desk lamp', w: 6, d: 6, price: 35 },

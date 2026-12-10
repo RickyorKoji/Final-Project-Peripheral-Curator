@@ -179,10 +179,7 @@
     const html = groups.map((g) => `
       <div class="s-group">
         <h3>${g.name}</h3>
-        ${g.lines.map((l) => l.unpriced
-          ? `<div class="line unpriced"><div><span class="l-name">${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>${l.note}</strong></div></div>`
-          : `<div class="line"><div><span class="l-name">${l.qty > 1 ? l.qty + ' × ' : ''}${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>~${money(l.total)}</strong>${l.qty > 1 ? `<small>~${money(l.unit)} each</small>` : ''}</div></div>`
-        ).join('')}
+        ${g.lines.map((l) => `<div class="line"><div><span class="l-name">${l.qty > 1 ? l.qty + ' × ' : ''}${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>~${money(l.total)}</strong>${l.qty > 1 ? `<small>~${money(l.unit)} each</small>` : ''}</div></div>`).join('')}
       </div>`).join('');
 
     let budgetHtml = '';
