@@ -546,15 +546,16 @@
       const sel = o.desk.id === rec.desk.id;
       let bud = '';
       if (o.diff != null) bud = o.diff >= 0
-        ? `<span class="o-note"><span class="o-bud ok">${money(o.diff)} under budget</span></span>`
-        : `<span class="o-note"><span class="o-bud over">${money(-o.diff)} over budget</span></span>`;
+        ? ` · <span class="o-bud ok">${money(o.diff)} under budget</span>`
+        : ` · <span class="o-bud over">${money(-o.diff)} over budget</span>`;
       return `<label class="dopt ${o.level}${sel ? ' selected' : ''}">
         <input type="radio" name="deskopt" value="${o.desk.id}"${sel ? ' checked' : ''}>
         <span class="o-dot" aria-hidden="true"></span>
         <span class="o-body">
           <span class="o-top"><b>${o.desk.name}</b>${o.best ? '<span class="o-best">Best match</span>' : ''}${o.closest ? '<span class="o-best o-closest">Closest</span>' : ''}${o.custom ? '<span class="o-custom">Custom size</span>' : ''}</span>
           <span class="o-size">${deskSize(o.desk)} · ${money(o.desk.price)} est.</span>
-          <span class="o-note">${o.note} · Setup ${money(o.total)}</span>${bud}
+          <span class="o-note">${o.note}</span>
+          <span class="o-note">Setup ${money(o.total)}${bud}</span>
         </span>
         <span class="o-chip ${o.level}">${OPT_CHIP[o.level]}</span>
       </label>`;
