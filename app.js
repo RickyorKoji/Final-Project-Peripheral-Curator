@@ -28,8 +28,16 @@
   $('#pad').innerHTML = CAT.ofType('pad')
     .map((p) => opt(p.id, `${p.name} · ${inch(p.w)} × ${inch(p.d)}`, p.id === 'pad-mat')).join('');
 
-  $('#pcsize').innerHTML = CAT.ofType('pc')
-    .map((p) => opt(p.id, `${p.short} · ${inch(p.w)} × ${inch(p.d)} · ~${money(p.price)}`, p.id === 'pc-mid')).join('');
+  // Tower options show a price, unless you already own a PC (then only the footprint matters).
+  function fillPcOptions() {
+    const sel = $('#pcsize');
+    const owned = $('#pcowned').checked;
+    const cur = sel.value || 'pc-mid';
+    sel.innerHTML = CAT.ofType('pc')
+      .map((p) => opt(p.id, `${p.short} · ${inch(p.w)} × ${inch(p.d)}${owned ? '' : ' · ~' + money(p.price)}`, p.id === cur)).join('');
+    $('#pc-hint').textContent = owned ? '(pick the closest size)' : '(whole PC, est. price)';
+  }
+  fillPcOptions();
 
   const monitorOptions = (sel) => CAT.ofType('monitor')
     .map((m) => opt(m.id, `${m.name.replace(/ monitor$/, '')} · ${inch(m.w)} wide`, m.id === sel)).join('');
@@ -75,6 +83,7 @@
         standing: $('input[name="standing"]:checked').value === 'yes',
         drawers: $('input[name="drawers"]:checked').value === 'yes',
         pc: $('#pcsize').value,
+        pcOwned: $('#pcowned').checked,
         tower: $('input[name="tower"]:checked').value,
         monitors: $$('.mon-size').map((s) => s.value),
         keyboard: $('#keyboard').value,
@@ -183,7 +192,9 @@
     const html = groups.map((g) => `
       <div class="s-group">
         <h3>${g.name}</h3>
-        ${g.lines.map((l) => `<div class="line"><div><span class="l-name">${l.qty > 1 ? l.qty + ' × ' : ''}${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>~${money(l.total)}</strong>${l.qty > 1 ? `<small>~${money(l.unit)} each</small>` : ''}</div></div>`).join('')}
+        ${g.lines.map((l) => l.owned
+          ? `<div class="line owned"><div><span class="l-name">${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>Already owned</strong></div></div>`
+          : `<div class="line"><div><span class="l-name">${l.qty > 1 ? l.qty + ' × ' : ''}${l.name}</span><span class="l-spec">${l.spec}</span></div><div class="l-price"><strong>~${money(l.total)}</strong>${l.qty > 1 ? `<small>~${money(l.unit)} each</small>` : ''}</div></div>`).join('')}
       </div>`).join('');
 
     let budgetHtml = '';
@@ -448,6 +459,7 @@
     schedule();
   });
   form.addEventListener('change', (e) => {
+    if (e.target.name === 'pcowned') fillPcOptions();
     if (e.target.name === 'mcount') syncMonitorSelects();
     if (e.target.name === 'standing') syncFatigue();
     schedule();

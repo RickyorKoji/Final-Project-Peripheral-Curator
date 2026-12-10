@@ -47,7 +47,7 @@
     raw = raw || {};
     const c = Object.assign({
       width: 84, depth: 72, standing: false, drawers: true,
-      monitors: ['mon-27', 'mon-27'], pc: 'pc-mid', tower: 'floor', keyboard: 'kb-tkl', pad: 'pad-mat',
+      monitors: ['mon-27', 'mon-27'], pc: 'pc-mid', pcOwned: false, tower: 'floor', keyboard: 'kb-tkl', pad: 'pad-mat',
       budget: null, speakers: 'none',
     }, raw);
     c.extras = Object.assign(
@@ -352,7 +352,7 @@
     legend.push({ t: 'mouse', name: mouse.name, dim: size(mouse) });
     if (cfg.extras.lamp) legend.push({ t: 'lamp', name: get.lamp.name, dim: size(get.lamp) });
     if (cfg.extras.headphones) legend.push({ t: 'headphones', name: get.headphones.name, dim: size(get.headphones) });
-    legend.push({ t: 'tower', name: tower.name, dim: `${size(tower)}, ${where('tower')}`, under: !!underTower });
+    legend.push({ t: 'tower', name: cfg.pcOwned ? 'Your PC tower' : tower.name, dim: `${size(tower)}, ${where('tower')}`, under: !!underTower });
     if (cfg.drawers) legend.push({ t: 'drawers', name: ped.name, dim: `${size(ped)}, ${where('drawers')}`, under: !!underDrawers });
     if (cfg.extras.chair) legend.push({ t: 'chair', name: chair.name, dim: `~${inch(chair.w)} base` });
     if (cfg.extras.fatigue) legend.push({ t: 'fatigue', name: get.fatigue.name, dim: size(get.fatigue) });
@@ -401,7 +401,10 @@
     if (cfg.extras.headphones) push('Comfort & extras', get.headphones, 1);
     if (cfg.extras.cabletray) push('Comfort & extras', get.cabletray, 1);
 
-    push('Computer', get[cfg.pc] || get['pc-mid'], 1);
+    const pcItem = get[cfg.pc] || get['pc-mid'];
+    push('Computer', pcItem, 1, cfg.pcOwned
+      ? { owned: true, total: 0, name: 'Your PC tower', spec: `${inch(pcItem.w)} × ${inch(pcItem.d)} footprint` }
+      : {});
 
     const total = lines.reduce((s, l) => s + l.total, 0);
     const budget = cfg.budget == null ? null : cfg.budget;
