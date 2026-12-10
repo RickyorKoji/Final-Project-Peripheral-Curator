@@ -228,6 +228,7 @@ input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner
 .o-top b { font-weight: 750; }
 .o-best { font-size: .64rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; background: var(--ink); color: #fff; padding: 2px 8px; border-radius: 999px; }
 .o-custom { font-size: .64rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; background: var(--info-soft); color: var(--info); border: 1px solid #d3dcf3; padding: 1px 8px; border-radius: 999px; }
+.o-closest { background: var(--ink-3); }
 .o-size { color: var(--ink-2); font-size: .92rem; font-variant-numeric: tabular-nums; }
 .o-note { color: var(--ink-3); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .o-bud.ok { color: var(--ok); font-weight: 650; }

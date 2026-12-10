@@ -623,6 +623,10 @@
     // Skip it when a standard desk is already exactly that size.
     if (mtm && !plans.some((p) => p.desk.w === mtm.desk.w && p.desk.d === mtm.desk.d)) plans.push(mtm);
     const price = (p) => p.desk.price;
+    // When nothing fits, a desk that doesn't fit the ROOM is a worse miss than one that only fails
+    // on gear (you can drop a lamp, you can't shrink a wall), so room problems count first.
+    const ROOM = ['space', 'clearance', 'return', 'notch', 'door'];
+    const roomFails = (p) => p.checks.filter((c) => c.status === 'fail' && ROOM.indexOf(c.id) >= 0).length;
     const levelOf = (p) => (p.fails ? 'fail' : p.warns ? 'warn' : 'ok');
 
     // Best first: desks that fit (fewest tight spots, then cheapest), then the closest misses.
@@ -630,7 +634,7 @@
       const fa = a.fails === 0, fb = b.fails === 0;
       if (fa !== fb) return fa ? -1 : 1;
       if (fa) return a.warns - b.warns || price(a) - price(b);
-      return a.short - b.short || price(a) - price(b);
+      return roomFails(a) - roomFails(b) || a.short - b.short || price(a) - price(b);
     });
     const best = ranked[0];
 
@@ -638,7 +642,8 @@
       const s = shopping(cfg, p.desk);
       const flag = p.checks.find((c) => c.status === 'fail') || p.checks.find((c) => c.status === 'warn');
       return {
-        desk: p.desk, level: levelOf(p), best: p === best,
+        // Only a desk that actually fits gets "best match"; otherwise the top pick is just the closest.
+        desk: p.desk, level: levelOf(p), best: p === best && !p.fails, closest: p === best && !!p.fails,
         note: flag ? flag.title : p.desk.custom ? 'Cut to fit your space' : 'Fits comfortably',
         custom: !!p.desk.custom,
         total: s.total, diff: s.diff,
